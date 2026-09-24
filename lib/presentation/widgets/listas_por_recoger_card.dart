@@ -51,8 +51,6 @@ class _ListasPorRecogerCardState extends State<ListasPorRecogerCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-
     final ordenadas = [...widget.ordenes]
       ..sort((a, b) => b.diasEsperandoRecojo.compareTo(a.diasEsperandoRecojo));
 
@@ -62,22 +60,12 @@ class _ListasPorRecogerCardState extends State<ListasPorRecogerCard> {
         : ordenadas.take(widget.maxVisibles).toList();
 
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.fondoTarjetaOf(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.verdeWhatsapp.withValues(alpha: isDark ? 0.35 : 0.4),
-          width: 1.1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.25)
-                : AppColors.verdeWhatsapp.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.bordeSuaveOf(context)),
+        boxShadow: AppColors.sombraTarjeta(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,9 +75,9 @@ class _ListasPorRecogerCardState extends State<ListasPorRecogerCard> {
               Divider(
                 height: 1,
                 thickness: 1,
-                indent: 14,
-                endIndent: 14,
-                color: AppColors.fondoBordeOf(context),
+                indent: 16,
+                endIndent: 16,
+                color: AppColors.bordeSuaveOf(context),
               ),
             _FilaRecojo(
               orden: visibles[i],
@@ -112,16 +100,13 @@ class _ListasPorRecogerCardState extends State<ListasPorRecogerCard> {
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.fondoSuperficieOf(context),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(13)),
       ),
       child: TextButton.icon(
         onPressed: () => setState(() => _expandido = !_expandido),
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primarioOf(context),
           padding: const EdgeInsets.symmetric(vertical: 10),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(bottom: Radius.circular(13)),
-          ),
+          shape: const RoundedRectangleBorder(),
         ),
         icon: Icon(
           _expandido
@@ -161,7 +146,7 @@ class _FilaRecojo extends StatelessWidget {
         key: Key('recojo-fila-${orden.id}'),
         onTap: () => onAbrirOrden(orden),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: LayoutBuilder(
             builder: (context, constraints) {
               // En pantallas angostas la etiqueta de saldo no cabe junto al
@@ -178,10 +163,10 @@ class _FilaRecojo extends StatelessWidget {
                       children: [
                         Text(
                           key: const Key('recojo-titulo-fila'),
-                          '${orden.codigoVisual} • ${orden.clienteNombreCompleto}',
+                          '${orden.clienteNombreCompleto} · ${orden.codigoVisual.replaceFirst('#', '')}',
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
                             color: AppColors.textoPrincipalOf(context),
                           ),
                           maxLines: 1,
@@ -194,7 +179,7 @@ class _FilaRecojo extends StatelessWidget {
                               child: Text(
                                 equipo,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 12.5,
                                   color: AppColors.textoSecundarioOf(context),
                                 ),
                                 maxLines: 1,
@@ -250,13 +235,12 @@ class _InsigniaEspera extends StatelessWidget {
     }
 
     return Container(
-      width: 38,
-      height: 38,
+      width: 40,
+      height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: color.withValues(alpha: isDark ? 0.18 : 0.12),
-        shape: BoxShape.circle,
-        border: Border.all(color: color.withValues(alpha: 0.45)),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         dias == 0 ? 'hoy' : '${dias}d',
@@ -299,7 +283,7 @@ class _EtiquetaSaldo extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: isDark ? 0.16 : 0.11),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         texto,
@@ -326,14 +310,14 @@ class _BotonAvisar extends StatelessWidget {
       message: 'Avisar por WhatsApp',
       child: Material(
         color: AppColors.verdeWhatsapp,
-        shape: const CircleBorder(),
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPressed,
-          customBorder: const CircleBorder(),
           child: const SizedBox(
-            width: 36,
-            height: 36,
-            child: Icon(Icons.chat_rounded, size: 17, color: Colors.white),
+            width: 38,
+            height: 38,
+            child: Icon(Icons.chat_rounded, size: 18, color: Colors.white),
           ),
         ),
       ),

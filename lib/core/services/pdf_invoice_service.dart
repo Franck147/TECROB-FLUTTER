@@ -8,594 +8,318 @@ import '../../data/models/orden_model.dart';
 import '../constants/app_constants.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/date_formatter.dart';
+import '../utils/status_helper.dart';
+import 'sticker_label_service.dart';
 
-/// Comprobante de recepción del equipo.
+/// Comprobante de la orden en ticket de 80 mm, el de las impresoras térmicas.
 ///
-/// La hoja A4 lleva dos mitades A5 apaisadas separadas por una línea de corte:
-/// arriba la copia que se lleva el cliente, abajo el cargo que se queda el
-/// taller y que el cliente firma al recoger su equipo. Las dos mitades salen
-/// de [_construirMitad], así que nunca muestran datos distintos.
+/// Reemplaza a la hoja A4: el ticket crece hacia abajo con su contenido, así
+/// que no hace falta recortar textos para que quepan. Todo va en negro puro
+/// porque las térmicas imprimen los grises tramados y se leen mal.
 class PdfInvoiceService {
-  // ── Medidas y tamaños de letra ──
-  static const double _margen = 18;
-  static const double _fuenteEtiqueta = 7;
-  static const double _fuenteValor = 8.6;
-  static const double _fuenteTitulo = 8.6;
+  static const double _mm = PdfPageFormat.mm;
 
-  /// Servicios que caben en la tabla de media hoja. El resto se resume.
-  static const int _maxServiciosVisibles = 6;
-
-  // Topes de texto. Están medidos sobre una maqueta a escala real: con estos
-  // valores el cargo del taller, que es la mitad más cargada porque suma el
-  // bloque de firma, todavía entra sin pisar nada.
-  static const int _maxFalla = 150;
-  static const int _maxObservaciones = 110;
-  static const int _maxAccesorios = 110;
-  static const int _maxValorCampo = 46;
+  /// Rollo de 80 mm de ancho y alto libre.
+  static const PdfPageFormat formatoTicket = PdfPageFormat(
+    80 * _mm,
+    double.infinity,
+    marginLeft: 4 * _mm,
+    marginRight: 4 * _mm,
+    marginTop: 5 * _mm,
+    marginBottom: 10 * _mm,
+  );
 
   // ── Generación ──
 
-  /// Hoja A4 con las dos mitades y la línea de corte.
-  static Future<Uint8List> generateInvoiceBytes(OrdenModel orden) async {
-    final documento = pw.Document();
+  static Future<Uint8List> generarTicketBytes(OrdenModel orden) async {
+    final documento = pw.Document(
+      title: 'Orden ${StickerLabelService.codigoOrden(orden)}',
+      author: AppConstants.empresaRazonSocial,
+    );
+    final logo = await StickerLabelService.logoImpresion();
 
     documento.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: pw.EdgeInsets.zero,
-        build: (_) => pw.Column(
-          children: [
-            pw.Expanded(child: _construirMitad(orden, esCargoTaller: false)),
-            _lineaDeCorte(),
-            pw.Expanded(child: _construirMitad(orden, esCargoTaller: true)),
-          ],
-        ),
+        pageFormat: formatoTicket,
+        build: (_) => _ticket(orden, logo),
       ),
     );
 
     return documento.save();
   }
 
-  /// Sólo la copia del cliente, en una A5 apaisada suelta.
-  ///
-  /// Es la que conviene mandar por WhatsApp: pesa menos y no incluye el cargo
-  /// interno del taller.
-  static Future<Uint8List> generarCopiaClienteBytes(OrdenModel orden) async {
-    final documento = pw.Document();
+  // ── Imprimir y compartir ──
 
-    documento.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a5.landscape,
-        margin: pw.EdgeInsets.zero,
-        build: (_) => _construirMitad(orden, esCargoTaller: false),
-      ),
-    );
-
-    return documento.save();
-  }
-
-  // ── Compartir ──
-
-  /// Abre la hoja de compartir con la A4 completa, lista para imprimir.
-  static Future<void> imprimirOCompartir(OrdenModel orden) async {
-    final bytes = await generateInvoiceBytes(orden);
-    await Printing.sharePdf(
-      bytes: bytes,
-      filename: 'orden_${orden.numeroOrden ?? orden.id}.pdf',
+  /// Abre el diálogo de impresión del sistema con el ticket, listo para la
+  /// impresora térmica.
+  static Future<void> imprimirTicket(OrdenModel orden) async {
+    final bytes = await generarTicketBytes(orden);
+    await Printing.layoutPdf(
+      name: 'Ticket_${StickerLabelService.codigoOrden(orden)}',
+      format: formatoTicket,
+      onLayout: (_) async => bytes,
     );
   }
 
-  /// Abre la hoja de compartir con la copia del cliente en A5.
+  /// Abre la hoja de compartir con el ticket en PDF.
   ///
   /// WhatsApp no acepta archivos por enlace `wa.me`, así que el envío pasa por
   /// la hoja de compartir del sistema y ahí se elige el contacto.
-  static Future<void> compartirCopiaCliente(OrdenModel orden) async {
-    final bytes = await generarCopiaClienteBytes(orden);
+  static Future<void> compartirTicket(OrdenModel orden) async {
+    final bytes = await generarTicketBytes(orden);
     await Printing.sharePdf(
       bytes: bytes,
-      filename: 'orden_${orden.numeroOrden ?? orden.id}_cliente.pdf',
+      filename: 'ticket_${StickerLabelService.codigoOrden(orden)}.pdf',
     );
   }
 
-  // ── Media hoja ──
+  // ── Ticket ──
 
-  static pw.Widget _construirMitad(OrdenModel orden, {required bool esCargoTaller}) {
-    return pw.Container(
-      width: double.infinity,
-      padding: const pw.EdgeInsets.fromLTRB(_margen, _margen, _margen, 12),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          _encabezado(orden, esCargoTaller: esCargoTaller),
-          pw.SizedBox(height: 7),
-          pw.Divider(thickness: 1.2, color: PdfColors.black, height: 2),
-          pw.SizedBox(height: 8),
-          pw.Expanded(
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Expanded(flex: 52, child: _columnaIzquierda(orden)),
-                pw.SizedBox(width: 12),
-                pw.Expanded(flex: 48, child: _columnaDerecha(orden)),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 6),
-          if (esCargoTaller) _bloqueConformidad() else _bloqueTerminos(),
-        ],
-      ),
-    );
-  }
-
-  static pw.Widget _encabezado(OrdenModel orden, {required bool esCargoTaller}) {
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      children: [
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Container(
-              width: 30,
-              height: 30,
-              decoration: const pw.BoxDecoration(color: PdfColors.black),
-              alignment: pw.Alignment.center,
-              child: pw.Text(
-                'T',
-                style: const pw.TextStyle(
-                  color: PdfColors.white,
-                  fontSize: 17,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-            ),
-            pw.SizedBox(width: 8),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  AppConstants.empresaRazonSocial,
-                  style: const pw.TextStyle(fontSize: 9.6, fontWeight: pw.FontWeight.bold),
-                ),
-                pw.Text(
-                  '${AppConstants.empresaSubtitulo}  ·  ${AppConstants.empresaTelefono}',
-                  style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey700),
-                ),
-                pw.Text(
-                  AppConstants.empresaEmail,
-                  style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey700),
-                ),
-              ],
-            ),
-          ],
-        ),
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.end,
-          children: [
-            pw.Container(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-              decoration: pw.BoxDecoration(
-                color: esCargoTaller ? PdfColors.grey200 : PdfColors.black,
-              ),
-              child: pw.Text(
-                esCargoTaller ? 'CARGO - TALLER' : 'COPIA - CLIENTE',
-                style: pw.TextStyle(
-                  fontSize: 7,
-                  letterSpacing: 1,
-                  fontWeight: pw.FontWeight.bold,
-                  color: esCargoTaller ? PdfColors.black : PdfColors.white,
-                ),
-              ),
-            ),
-            pw.SizedBox(height: 3),
-            pw.Text(
-              orden.numeroOrdenDisplay,
-              style: const pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.Text(
-              'Recibido: ${DateFormatter.formatearFechaCorta(orden.createdAt)}',
-              style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.grey700),
-            ),
-            pw.Text(
-              'Entrega: ${_textoFechaPrometida(orden)}',
-              style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.grey700),
-            ),
-            pw.Text(
-              '${orden.estadoDisplay}  ·  Prioridad ${_textoPrioridad(orden.prioridad)}',
-              style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.grey700),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  static pw.Widget _columnaIzquierda(OrdenModel orden) {
+  static pw.Widget _ticket(OrdenModel orden, pw.MemoryImage? logo) {
     final cliente = orden.cliente;
     final equipo = orden.equipo;
+    final codigo = StickerLabelService.codigoOrden(orden);
+    final accesorios = StickerLabelService.accesoriosDe(orden);
+    final tecnico = orden.tecnico?.nombreCompleto;
 
     return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      mainAxisSize: pw.MainAxisSize.min,
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _tituloSeccion('CLIENTE'),
-        _campo('Nombre', cliente?.nombreCompleto),
-        _campo('DNI', cliente?.dni),
-        _campo('Celular', cliente?.telefono),
-        if (_tieneTexto(cliente?.email)) _campo('Correo', cliente?.email),
-        if (_tieneTexto(cliente?.direccion)) _campo('Dirección', cliente?.direccion),
-        pw.SizedBox(height: 6),
-        _tituloSeccion('EQUIPO'),
-        _campo('Tipo', equipo?.tipoFormateado),
-        _campo('Marca / Modelo', equipo?.nombreCompleto),
-        _campo('N° de serie', equipo?.numeroSerie),
-        _campo('PIN / Clave', orden.contrasenaEquipo),
-        _campo('Técnico', orden.tecnico?.nombreCompleto),
-        pw.SizedBox(height: 6),
-        _recuadro('FALLA REPORTADA', _recortar(equipo?.desperfecto, _maxFalla)),
-        if (_tieneTexto(equipo?.descripcionGeneral)) ...[
-          pw.SizedBox(height: 4),
-          _recuadro(
-            'OBSERVACIONES DE RECEPCIÓN',
-            _recortar(equipo?.descripcionGeneral, _maxObservaciones),
+        // Encabezado del taller. El logo ya lleva el nombre; sin él, va en texto.
+        if (logo != null)
+          pw.Center(child: pw.Image(logo, width: 48 * _mm))
+        else
+          pw.Text(
+            'TECROBSYS',
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, letterSpacing: 2),
           ),
-        ],
         pw.SizedBox(height: 4),
-        _recuadro('ACCESORIOS ENTREGADOS', _recortar(equipo?.accesorios, _maxAccesorios)),
-      ],
-    );
-  }
+        _centrado(AppConstants.empresaRazonSocial, tamano: 7.5, negrita: true),
+        _centrado('RUC: ${AppConstants.empresaRuc}', tamano: 7.5),
+        _centrado(AppConstants.empresaSubtitulo, tamano: 7),
+        _centrado(AppConstants.empresaDireccion, tamano: 7),
+        _centrado('Cel: ${AppConstants.empresaCelular} · ${AppConstants.empresaEmail}', tamano: 7),
+        _separador(),
 
-  static pw.Widget _columnaDerecha(OrdenModel orden) {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        _tituloSeccion('DETALLE DEL SERVICIO'),
+        // Número de orden y QR
+        pw.Text(
+          'ORDEN DE SERVICIO',
+          textAlign: pw.TextAlign.center,
+          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, letterSpacing: 1.2),
+        ),
+        pw.SizedBox(height: 2),
+        pw.Text(
+          codigo,
+          textAlign: pw.TextAlign.center,
+          style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.SizedBox(height: 2),
+        _centrado(
+          'Recibido: ${DateFormatter.formatearFechaHora(orden.createdAt)}'
+          '${tecnico == null ? '' : ' · $tecnico'}',
+          tamano: 7,
+        ),
+        pw.SizedBox(height: 6),
+        pw.Center(
+          child: pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: codigo,
+            width: 26 * _mm,
+            height: 26 * _mm,
+          ),
+        ),
+        pw.SizedBox(height: 6),
+        _centrado('Entrega estimada: ${_textoFechaPrometida(orden)}', tamano: 7.5, negrita: true),
+        _centrado(
+          '${StatusHelper.obtenerTexto(orden.estado)} · Prioridad ${StatusHelper.obtenerTextoPrioridad(orden.prioridad)}',
+          tamano: 7,
+        ),
+        _separador(),
+
+        // Cliente
+        _titulo('CLIENTE'),
+        _fila('Nombre', cliente?.nombreCompleto ?? '—'),
+        if (_tieneTexto(cliente?.dni)) _fila('DNI', cliente!.dni!),
+        _fila('Celular', _tieneTexto(cliente?.telefono) ? cliente!.telefono! : '—'),
+        pw.SizedBox(height: 5),
+
+        // Equipo
+        _titulo('EQUIPO'),
+        _fila('Tipo', equipo?.tipoFormateado ?? '—'),
+        _fila('Marca / modelo', equipo?.nombreCompleto ?? '—'),
+        if (_tieneTexto(equipo?.numeroSerie)) _fila('N° de serie', equipo!.numeroSerie!),
+        if (_tieneTexto(equipo?.descripcionGeneral)) ...[
+          pw.SizedBox(height: 2),
+          _parrafo('Estado al recibir: ${equipo!.descripcionGeneral!.trim()}'),
+        ],
+        pw.SizedBox(height: 5),
+
+        // Falla
+        _titulo('FALLA REPORTADA'),
+        _parrafo(_tieneTexto(equipo?.desperfecto) ? equipo!.desperfecto!.trim() : '—'),
+        pw.SizedBox(height: 5),
+
+        // Accesorios
+        _titulo('ACCESORIOS (CON STICKER)'),
+        if (accesorios.isEmpty)
+          _parrafo('Sin accesorios')
+        else
+          for (var i = 0; i < accesorios.length; i++)
+            _fila(StickerLabelService.codigoAccesorio(i), accesorios[i]),
+        pw.SizedBox(height: 5),
+
+        // Servicios y cobro
+        _titulo('SERVICIO Y PRESUPUESTO'),
+        if (orden.itemsServicio.isEmpty)
+          _parrafo('Se cotiza después del diagnóstico.')
+        else
+          for (final item in orden.itemsServicio)
+            _fila(
+              item.cantidad > 1
+                  ? '${item.cantidad} × ${item.servicio?.nombre ?? 'Servicio'}'
+                  : (item.servicio?.nombre ?? 'Servicio técnico'),
+              CurrencyFormatter.format(item.subtotal),
+              etiquetaFlexible: true,
+            ),
         pw.SizedBox(height: 3),
-        _tablaServicios(orden),
-        pw.SizedBox(height: 7),
-        _filaTotal('Subtotal', CurrencyFormatter.format(orden.subtotal)),
-        _filaTotal('Descuento', '- ${CurrencyFormatter.format(orden.descuento)}'),
-        _filaTotal('Pagado', '- ${CurrencyFormatter.format(orden.totalPagado)}'),
-        pw.SizedBox(height: 4),
+        if (orden.descuento > 0) ...[
+          _fila('Subtotal', CurrencyFormatter.format(orden.subtotal)),
+          _fila('Descuento', '- ${CurrencyFormatter.format(orden.descuento)}'),
+        ],
+        _fila('Total', CurrencyFormatter.format(orden.total)),
+        for (final pago in orden.pagos)
+          _fila(
+            'Pago ${DateFormatter.formatearFechaCorta(pago.createdAt)} · ${pago.metodoFormateado}',
+            '- ${CurrencyFormatter.format(pago.monto)}',
+            etiquetaFlexible: true,
+          ),
+        pw.SizedBox(height: 3),
         pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-          decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.black, width: 0.8)),
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text(
-                'SALDO PENDIENTE',
-                style: const pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
-              ),
+              pw.Text('SALDO', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
               pw.Text(
                 CurrencyFormatter.format(orden.saldoPendiente),
-                style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+                style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
               ),
             ],
           ),
         ),
+        if (_tieneTexto(orden.observaciones)) ...[
+          pw.SizedBox(height: 5),
+          _titulo('OBSERVACIONES'),
+          _parrafo(orden.observaciones!.trim()),
+        ],
+        _separador(),
+
+        // Condiciones. Con guion y no con "•": la Helvetica del PDF no trae
+        // ese carácter y lo dibujaba como un cuadro.
+        _parrafo('- Garantía de 30 días sobre el trabajo realizado, desde la entrega.', tamano: 6.5),
+        _parrafo(
+          '- Los equipos no retirados en 60 días desde la fecha prometida se '
+          'consideran en abandono.',
+          tamano: 6.5,
+        ),
+        _parrafo('- No nos responsabilizamos por información no respaldada.', tamano: 6.5),
+
+        // Firma
+        pw.SizedBox(height: 26),
+        pw.Center(
+          child: pw.Container(width: 45 * _mm, height: 0.8, color: PdfColors.black),
+        ),
+        pw.SizedBox(height: 2),
+        _centrado('Firma del cliente', tamano: 7),
+        pw.SizedBox(height: 10),
+        _centrado('Conserve este ticket para retirar su equipo.', tamano: 7.5, negrita: true),
+        _centrado('¡Gracias por su confianza!', tamano: 7),
       ],
     );
   }
 
-  static pw.Widget _tablaServicios(OrdenModel orden) {
-    final items = orden.itemsServicio;
-    final visibles = items.take(_maxServiciosVisibles).toList();
-    final restantes = items.length - visibles.length;
+  // ── Piezas ──
 
-    if (items.isEmpty) {
-      return pw.Container(
-        width: double.infinity,
-        padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey300, width: 0.5)),
-        child: pw.Text(
-          'Sin servicios cotizados. El presupuesto se entrega tras el diagnóstico.',
-          style: const pw.TextStyle(fontSize: 8.2, color: PdfColors.grey700),
-        ),
-      );
-    }
+  static pw.Widget _centrado(String texto, {double tamano = 7.5, bool negrita = false}) {
+    return pw.Text(
+      texto,
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(
+        fontSize: tamano,
+        fontWeight: negrita ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    );
+  }
 
-    return pw.Column(
-      children: [
-        pw.Table(
-          columnWidths: {
-            0: const pw.FlexColumnWidth(5),
-            1: const pw.FixedColumnWidth(20),
-            2: const pw.FixedColumnWidth(48),
-          },
-          children: [
-            pw.TableRow(
-              decoration: const pw.BoxDecoration(
-                border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey600, width: 0.8)),
-              ),
-              children: [
-                _celdaCabecera('DESCRIPCIÓN'),
-                _celdaCabecera('CANT', alineacion: pw.TextAlign.center),
-                _celdaCabecera('IMPORTE', alineacion: pw.TextAlign.right),
+  static pw.Widget _titulo(String texto) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 2.5),
+      child: pw.Text(
+        texto,
+        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, letterSpacing: 1),
+      ),
+    );
+  }
+
+  /// Etiqueta a la izquierda y valor a la derecha. Con [etiquetaFlexible] la
+  /// etiqueta puede ocupar varias líneas (servicios y pagos).
+  static pw.Widget _fila(String etiqueta, String valor, {bool etiquetaFlexible = false}) {
+    final textoEtiqueta = pw.Text(etiqueta, style: const pw.TextStyle(fontSize: 8));
+    final textoValor = pw.Text(
+      valor,
+      textAlign: pw.TextAlign.right,
+      style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+    );
+
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 2),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: etiquetaFlexible
+            ? [
+                pw.Expanded(child: textoEtiqueta),
+                pw.SizedBox(width: 6),
+                textoValor,
+              ]
+            : [
+                textoEtiqueta,
+                pw.SizedBox(width: 6),
+                pw.Expanded(child: textoValor),
               ],
-            ),
-            ...visibles.map(
-              (item) => pw.TableRow(
-                decoration: const pw.BoxDecoration(
-                  border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.4)),
-                ),
-                children: [
-                  _celdaCuerpo(_recortar(item.servicio?.nombre ?? 'Servicio técnico', 38)),
-                  _celdaCuerpo('${item.cantidad}', alineacion: pw.TextAlign.center),
-                  _celdaCuerpo(
-                    CurrencyFormatter.format(item.subtotal),
-                    alineacion: pw.TextAlign.right,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (restantes > 0)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 4),
-            child: pw.Align(
-              alignment: pw.Alignment.centerLeft,
-              child: pw.Text(
-                'y $restantes servicio(s) más, detallados en el sistema',
-                style: const pw.TextStyle(fontSize: 7.2, color: PdfColors.grey600),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// Pie de la copia del cliente.
-  static pw.Widget _bloqueTerminos() {
-    return pw.Container(
-      width: double.infinity,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-      decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400, width: 0.5)),
-      child: pw.Text(
-        'CONSERVE ESTE COMPROBANTE PARA EL RETIRO DE SU EQUIPO. Los equipos no retirados en '
-        '60 días desde la fecha prometida serán considerados en abandono. No nos responsabilizamos '
-        'por la pérdida de información almacenada en el equipo. Garantía de 30 días sobre los '
-        'trabajos realizados, contados desde la fecha de entrega.',
-        style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey800),
-        textAlign: pw.TextAlign.justify,
       ),
     );
   }
 
-  /// Pie del cargo del taller: conformidad y firma del cliente al recoger.
-  static pw.Widget _bloqueConformidad() {
-    return pw.Container(
-      width: double.infinity,
-      padding: const pw.EdgeInsets.fromLTRB(7, 5, 7, 5),
-      decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.black, width: 0.8)),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Row(
-            children: [
-              pw.Container(
-                width: 10,
-                height: 10,
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.black, width: 0.7),
-                ),
-              ),
-              pw.SizedBox(width: 6),
-              pw.Expanded(
-                child: pw.Text(
-                  'Recibí conforme mi equipo y todos los accesorios detallados arriba.',
-                  style: const pw.TextStyle(fontSize: 7.6, fontWeight: pw.FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              pw.Expanded(flex: 4, child: _lineaFirma('Firma del cliente')),
-              pw.SizedBox(width: 10),
-              pw.Expanded(flex: 3, child: _lineaFirma('DNI')),
-              pw.SizedBox(width: 10),
-              pw.Expanded(flex: 3, child: _lineaFirma('Fecha de recojo')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  static pw.Widget _lineaFirma(String etiqueta) {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Container(
-          height: 0.7,
-          width: double.infinity,
-          color: PdfColors.black,
-        ),
-        pw.SizedBox(height: 2.5),
-        pw.Text(etiqueta, style: const pw.TextStyle(fontSize: 6.8, color: PdfColors.grey700)),
-      ],
-    );
-  }
-
-  /// Guía de tijera entre las dos mitades de la A4.
-  static pw.Widget _lineaDeCorte() {
-    return pw.Container(
-      height: 12,
-      width: double.infinity,
-      alignment: pw.Alignment.center,
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.center,
-        crossAxisAlignment: pw.CrossAxisAlignment.center,
-        children: [
-          pw.Expanded(child: _guiones()),
-          pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 6),
-            child: pw.Text(
-              'CORTAR AQUÍ',
-              style: const pw.TextStyle(
-                fontSize: 5.6,
-                color: PdfColors.grey600,
-                letterSpacing: 1.4,
-              ),
-            ),
-          ),
-          pw.Expanded(child: _guiones()),
-        ],
-      ),
-    );
-  }
-
-  static pw.Widget _guiones() {
-    return pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      children: List<pw.Widget>.generate(
-        44,
-        (_) => pw.Container(width: 4, height: 0.6, color: PdfColors.grey500),
-      ),
-    );
-  }
-
-  // ── Piezas menores ──
-
-  static pw.Widget _tituloSeccion(String texto) {
-    return pw.Container(
-      width: double.infinity,
-      margin: const pw.EdgeInsets.only(bottom: 3),
+  static pw.Widget _parrafo(String texto, {double tamano = 8}) {
+    return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 1.5),
-      decoration: const pw.BoxDecoration(
-        border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey500, width: 0.6)),
-      ),
-      child: pw.Text(
-        texto,
-        style: const pw.TextStyle(
-          fontSize: _fuenteTitulo,
-          fontWeight: pw.FontWeight.bold,
-          letterSpacing: 0.8,
-        ),
-      ),
+      child: pw.Text(texto, style: pw.TextStyle(fontSize: tamano, lineSpacing: 1)),
     );
   }
 
-  /// Fila compacta de etiqueta y valor, con la etiqueta en ancho fijo para que
-  /// los valores queden alineados en columna.
-  static pw.Widget _campo(String etiqueta, String? valor) {
+  /// Línea de guiones entre bloques.
+  static pw.Widget _separador() {
     return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 1.9),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.SizedBox(
-            width: 62,
-            child: pw.Text(
-              etiqueta,
-              style: const pw.TextStyle(fontSize: _fuenteEtiqueta, color: PdfColors.grey700),
-            ),
-          ),
-          pw.Expanded(
-            child: pw.Text(
-              _recortar(valor, _maxValorCampo),
-              style: const pw.TextStyle(fontSize: _fuenteValor, fontWeight: pw.FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static pw.Widget _recuadro(String titulo, String contenido) {
-    return pw.Container(
-      width: double.infinity,
-      padding: const pw.EdgeInsets.fromLTRB(5, 3, 5, 4),
-      decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400, width: 0.5)),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(
-            titulo,
-            style: const pw.TextStyle(
-              fontSize: 6.6,
-              color: PdfColors.grey700,
-              letterSpacing: 0.6,
-            ),
-          ),
-          pw.SizedBox(height: 1.5),
-          pw.Text(contenido, style: const pw.TextStyle(fontSize: 8.2)),
-        ],
-      ),
-    );
-  }
-
-  static pw.Widget _celdaCabecera(String texto, {pw.TextAlign alineacion = pw.TextAlign.left}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 3),
-      child: pw.Text(
-        texto,
-        textAlign: alineacion,
-        style: const pw.TextStyle(
-          fontSize: 6.8,
-          fontWeight: pw.FontWeight.bold,
-          color: PdfColors.grey700,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-
-  static pw.Widget _celdaCuerpo(String texto, {pw.TextAlign alineacion = pw.TextAlign.left}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 3.4),
-      child: pw.Text(
-        texto,
-        textAlign: alineacion,
-        style: const pw.TextStyle(fontSize: 8.2),
-      ),
-    );
-  }
-
-  static pw.Widget _filaTotal(String etiqueta, String valor) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 2.2),
+      padding: const pw.EdgeInsets.symmetric(vertical: 7),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text(
-            etiqueta,
-            style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey700),
-          ),
-          pw.Text(
-            valor,
-            style: const pw.TextStyle(fontSize: 8.6, fontWeight: pw.FontWeight.bold),
-          ),
-        ],
+        children: List<pw.Widget>.generate(
+          34,
+          (_) => pw.Container(width: 3, height: 0.8, color: PdfColors.black),
+        ),
       ),
     );
   }
 
-  // ── Utilidades de texto ──
+  // ── Utilidades ──
 
   static bool _tieneTexto(String? valor) => valor != null && valor.trim().isNotEmpty;
-
-  /// Recorta a [maximo] caracteres para que ningún campo largo desborde la
-  /// media hoja. Devuelve una raya cuando no hay dato.
-  static String _recortar(String? texto, int maximo) {
-    final limpio = (texto ?? '').trim();
-    if (limpio.isEmpty) return '—';
-    if (limpio.length <= maximo) return limpio;
-    return '${limpio.substring(0, maximo - 3).trimRight()}...';
-  }
 
   static String _textoFechaPrometida(OrdenModel orden) {
     if (!_tieneTexto(orden.fechaPrometida)) return 'Por definir';
     return DateFormatter.formatearFechaCorta(orden.fechaPrometida);
-  }
-
-  static String _textoPrioridad(String prioridad) {
-    if (prioridad == 'alta') return 'Urgente';
-    if (prioridad == 'baja') return 'Baja';
-    return 'Normal';
   }
 }

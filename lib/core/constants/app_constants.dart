@@ -22,7 +22,16 @@ class AppConstants {
   // Empresa Info
   static const String appName = 'TecrobSys';
   static const String empresaRazonSocial = 'MULTISERVICIOS TECROB SYS E.I.R.L.';
+  static const String empresaRuc = '20601025818';
   static const String empresaSubtitulo = 'Servicio Técnico Especializado';
-  static const String empresaEmail = 'tecrobsys@gmail.com';
-  static const String empresaTelefono = 'RPC: 000-000-000';
+  static const String empresaDireccion = 'JR. LIBERTAD NRO. 889';
+  static const String empresaCelular = '943 582 185';
+  static const String empresaEmail = 'logistica@tecrobsys.com';
+
+  /// Logo a color y sin fondo, para las pantallas de la app.
+  static const String logoAsset = 'assets/images/logo_tecrobsys_transparente.png';
+
+  /// Logo en negro puro para el ticket y los stickers: las impresoras
+  /// térmicas sólo imprimen negro, y el celeste saldría tramado y borroso.
+  static const String logoImpresionAsset = 'assets/images/logo_tecrobsys_bn.png';
 }

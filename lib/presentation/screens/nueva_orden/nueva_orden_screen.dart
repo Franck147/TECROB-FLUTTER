@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/pdf_invoice_service.dart';
+import '../../../core/services/whatsapp_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/create_service_dialog.dart';
 import '../../widgets/imprimir_stickers_dialog.dart';
+import '../../widgets/orden_extras.dart';
+import '../../widgets/ui_kit.dart';
+import '../ordenes/detalle_orden_screen.dart';
 import 'nueva_orden_formulario.dart';
+import 'widgets/paso_accesorios.dart';
 import 'widgets/paso_cliente.dart';
 import 'widgets/paso_equipo.dart';
 import 'widgets/paso_servicios.dart';
 import 'widgets/resumen_orden_sheet.dart';
 import 'widgets/wizard_widgets.dart';
 
-/// Recepción de un equipo, dividida en tres pasos cortos.
+/// Recepción de un equipo en cuatro pasos: cliente, equipo, accesorios y
+/// servicios.
 ///
 /// La pantalla sólo orquesta: guarda el estado del formulario, valida el paso
 /// visible antes de dejar avanzar, y al final delega el guardado en los
@@ -30,12 +38,15 @@ class NuevaOrdenScreen extends ConsumerStatefulWidget {
 }
 
 class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
-  static const List<String> _etiquetasPasos = ['Cliente', 'Equipo', 'Cobro'];
+  static const List<String> _etiquetasPasos = ['Cliente', 'Equipo', 'Accesorios', 'Servicios'];
 
   final _datos = NuevaOrdenFormulario();
   final _scrollController = ScrollController();
 
   int _paso = 0;
+
+  /// 1 al avanzar y -1 al retroceder: decide de qué lado entra el paso.
+  int _direccion = 1;
   bool _guardando = false;
 
   @override
@@ -47,38 +58,61 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
 
   void _refrescar() => setState(() {});
 
+  /// Hay algo escrito que se perdería al salir.
+  bool get _tieneDatos {
+    final campos = [
+      _datos.dni,
+      _datos.nombre,
+      _datos.telefono,
+      _datos.marca,
+      _datos.desperfecto,
+    ];
+    return campos.any((c) => c.text.trim().isNotEmpty) ||
+        _datos.accesorios.isNotEmpty ||
+        _datos.servicios.isNotEmpty;
+  }
+
   // ── Navegación entre pasos ──
 
-  /// Clave del formulario que corresponde al paso visible.
-  GlobalKey<FormState> get _claveFormActual {
-    if (_paso == 0) return _datos.claveFormCliente;
-    if (_paso == 1) return _datos.claveFormEquipo;
-    return _datos.claveFormCobro;
+  /// Clave del formulario del paso visible. El de accesorios no tiene
+  /// campos obligatorios, así que no la necesita.
+  GlobalKey<FormState>? get _claveFormActual {
+    switch (_paso) {
+      case 0:
+        return _datos.claveFormCliente;
+      case 1:
+        return _datos.claveFormEquipo;
+      case 3:
+        return _datos.claveFormCobro;
+      default:
+        return null;
+    }
   }
 
   bool _validarPasoActual() {
-    final estado = _claveFormActual.currentState;
+    final estado = _claveFormActual?.currentState;
     if (estado == null) return true;
     if (estado.validate()) return true;
 
-    _avisar('Revisa los campos marcados antes de continuar');
+    HapticFeedback.mediumImpact();
+    _avisar('Revisa los campos marcados antes de continuar', esError: true);
     return false;
   }
 
   void _irA(int paso) {
-    setState(() => _paso = paso);
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
-    }
+    if (paso == _paso) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _direccion = paso > _paso ? 1 : -1;
+      _paso = paso;
+    });
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
   void _avanzar() {
     if (!_validarPasoActual()) return;
     if (_paso < _etiquetasPasos.length - 1) {
+      HapticFeedback.selectionClick();
       _irA(_paso + 1);
     } else {
       _revisarYRegistrar();
@@ -91,16 +125,38 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
 
   void _avisar(String mensaje, {bool esError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(mensaje),
-          backgroundColor: esError ? AppColors.errorOf(context) : null,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    mostrarAviso(context, mensaje, esError: esError);
+  }
+
+  void _vaciar() {
+    setState(() {
+      _datos.limpiar();
+      _direccion = -1;
+      _paso = 0;
+    });
+    _avisar('Formulario vaciado');
+  }
+
+  Future<bool> _confirmarSalida() async {
+    final salir = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Descartar la orden?'),
+        content: const Text('Los datos que ingresaste se perderán.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Seguir editando'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.errorOf(ctx)),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Descartar'),
+          ),
+        ],
+      ),
+    );
+    return salir ?? false;
   }
 
   // ── Búsqueda de cliente por documento ──
@@ -181,92 +237,26 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
 
   // ── Catálogo de servicios ──
 
-  void _abrirSelectorServicios() {
-    final servicios = ref.read(catalogoProvider).todosLosServicios;
-    final seleccion = _datos.servicios.map((s) => s.id).toSet();
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, actualizarDialogo) {
-          return AlertDialog(
-            title: const Text(
-              'Servicios del catálogo',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            contentPadding: const EdgeInsets.symmetric(vertical: 8),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: servicios.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-                      child: Text(
-                        'Todavía no hay servicios en el catálogo. Crea el primero desde el '
-                        'botón de abajo.',
-                        style: TextStyle(color: AppColors.textoSecundarioOf(ctx), fontSize: 13),
-                      ),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: servicios.length,
-                      itemBuilder: (_, i) {
-                        final servicio = servicios[i];
-                        return CheckboxListTile(
-                          dense: true,
-                          title: Text(
-                            servicio.nombre,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            '${servicio.categoriaFormateada} · ${servicio.precioFormateado}',
-                            style: TextStyle(
-                              color: AppColors.textoSecundarioOf(ctx),
-                              fontSize: 12,
-                            ),
-                          ),
-                          value: seleccion.contains(servicio.id),
-                          activeColor: AppColors.primarioOf(ctx),
-                          onChanged: (marcado) {
-                            actualizarDialogo(() {
-                              if (marcado == true) {
-                                seleccion.add(servicio.id);
-                              } else {
-                                seleccion.remove(servicio.id);
-                              }
-                            });
-                          },
-                        );
-                      },
-                    ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancelar'),
-              ),
-              OutlinedButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _crearServicioEnCaliente();
-                },
-                child: const Text('Nuevo servicio'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    _datos.servicios
-                      ..clear()
-                      ..addAll(servicios.where((s) => seleccion.contains(s.id)));
-                  });
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text('Aceptar'),
-              ),
-            ],
-          );
-        },
+  Future<void> _abrirSelectorServicios() async {
+    final resultado = await mostrarHoja<_ResultadoSelector>(
+      context,
+      builder: (_) => _SelectorServiciosSheet(
+        seleccionInicial: _datos.servicios.map((s) => s.id).toSet(),
       ),
     );
+    if (!mounted || resultado == null) return;
+
+    if (resultado.crearNuevo) {
+      _crearServicioEnCaliente();
+      return;
+    }
+
+    final servicios = ref.read(catalogoProvider).todosLosServicios;
+    setState(() {
+      _datos.servicios
+        ..clear()
+        ..addAll(servicios.where((s) => resultado.seleccion.contains(s.id)));
+    });
   }
 
   void _crearServicioEnCaliente() {
@@ -313,6 +303,7 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
     setState(() => _guardando = true);
 
     try {
+      final descripcion = _datos.descripcionParaGuardar;
       final datosOrden = <String, dynamic>{
         'tecnico_id': tecnicoId,
         'estado': 'pendiente',
@@ -332,8 +323,7 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
         if (_datos.modelo.text.trim().isNotEmpty) 'modelo': _datos.modelo.text.trim(),
         if (_datos.serie.text.trim().isNotEmpty) 'numero_serie': _datos.serie.text.trim(),
         'desperfecto': _datos.desperfecto.text.trim(),
-        if (_datos.descripcion.text.trim().isNotEmpty)
-          'descripcion_general': _datos.descripcion.text.trim(),
+        if (descripcion.isNotEmpty) 'descripcion_general': descripcion,
         if (_datos.accesorios.isNotEmpty) 'accesorios': _datos.accesorios.join(', '),
       };
 
@@ -345,11 +335,13 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
           );
 
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       setState(() {
         _datos.limpiar();
+        _direccion = -1;
         _paso = 0;
       });
-      _mostrarModalExito(orden);
+      _mostrarExito(orden);
     } catch (e) {
       if (mounted) _avisar('No se pudo guardar la orden: $e', esError: true);
     } finally {
@@ -379,90 +371,22 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
     };
   }
 
-  void _mostrarModalExito(OrdenModel orden) {
+  void _mostrarExito(OrdenModel orden) {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.exitoOf(ctx).withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.exitoOf(ctx).withValues(alpha: 0.4)),
-              ),
-              child: Icon(Icons.check_rounded, color: AppColors.exitoOf(ctx), size: 36),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Orden ${orden.codigoVisual} registrada',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textoPrincipalOf(ctx),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${orden.clienteNombreCompleto}\n${orden.equipo?.nombreCompleto ?? ''}',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: AppColors.textoSecundarioOf(ctx)),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  showDialog<void>(
-                    context: context,
-                    builder: (_) => ImprimirStickersDialog(orden: orden),
-                  );
-                },
-                icon: const Icon(Icons.bluetooth_audio_rounded, size: 18),
-                label: const Text('Imprimir stickers de accesorios'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      PdfInvoiceService.imprimirOCompartir(orden);
-                    },
-                    icon: const Icon(Icons.print_outlined, size: 17),
-                    label: const Text('Imprimir A4', style: TextStyle(fontSize: 12.5)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      PdfInvoiceService.compartirCopiaCliente(orden);
-                    },
-                    icon: const Icon(Icons.send_outlined, size: 17),
-                    label: const Text('Enviar copia', style: TextStyle(fontSize: 12.5)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                widget.onOrderCreated();
-              },
-              child: const Text('Ir a la lista de órdenes'),
-            ),
-          ],
-        ),
+      builder: (ctx) => _DialogoExito(
+        orden: orden,
+        onVerOrden: () {
+          Navigator.of(ctx).pop();
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(builder: (_) => DetalleOrdenScreen(ordenId: orden.id)),
+          );
+        },
+        onIrALista: () {
+          Navigator.of(ctx).pop();
+          widget.onOrderCreated();
+        },
       ),
     );
   }
@@ -471,123 +395,482 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.fondoPrincipalOf(context),
-      appBar: AppBar(
-        title: const Text('Nueva orden'),
-        actions: [
-          TextButton(
-            onPressed: _guardando
-                ? null
-                : () {
-                    setState(() {
-                      _datos.limpiar();
-                      _paso = 0;
-                    });
-                    _avisar('Formulario vaciado');
-                  },
-            child: const Text('Limpiar'),
-          ),
-          const SizedBox(width: 4),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(74),
-          child: Container(
-            color: Theme.of(context).appBarTheme.backgroundColor,
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: BarraPasos(
-              pasoActual: _paso,
-              etiquetas: _etiquetasPasos,
-              onTocarPaso: _guardando ? null : _irA,
+    final nombre = _datos.nombreCompletoCliente;
+    final subtitulo = _datos.nombre.text.trim().isNotEmpty
+        ? nombre
+        : 'Paso ${_paso + 1} de ${_etiquetasPasos.length}';
+
+    return PopScope(
+      canPop: !_tieneDatos || _guardando,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final salir = await _confirmarSalida();
+        if (salir && mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.fondoTarjetaOf(context),
+        appBar: BarraApp(
+          titulo: 'Nueva orden',
+          subtitulo: subtitulo,
+          fondo: AppColors.fondoTarjetaOf(context),
+          acciones: [
+            BotonIcono(
+              icono: Icons.restart_alt_rounded,
+              tooltip: 'Vaciar formulario',
+              onPressed: _guardando ? null : _vaciar,
             ),
-          ),
+          ],
         ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          child: _construirPaso(),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppTheme.margen, 4, AppTheme.margen, 12),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: BarraPasos(
+                    pasoActual: _paso,
+                    etiquetas: _etiquetasPasos,
+                    onTocarPaso: _guardando ? null : _irA,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(AppTheme.margen, 8, AppTheme.margen, 32),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: _EntradaPaso(
+                      key: ValueKey(_paso),
+                      direccion: _direccion,
+                      child: _construirPaso(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
+        bottomNavigationBar: _construirBarraAcciones(),
       ),
-      bottomNavigationBar: _construirBarraAcciones(),
     );
   }
 
   Widget _construirPaso() {
-    if (_paso == 0) {
-      return PasoCliente(
-        datos: _datos,
-        onBuscarDni: _buscarDni,
-        onCambio: _refrescar,
-      );
+    switch (_paso) {
+      case 0:
+        return PasoCliente(
+          datos: _datos,
+          onBuscarDni: _buscarDni,
+          onCambio: _refrescar,
+        );
+      case 1:
+        return PasoEquipo(datos: _datos, onCambio: _refrescar);
+      case 2:
+        return PasoAccesorios(datos: _datos, onCambio: _refrescar);
+      default:
+        return PasoServicios(
+          datos: _datos,
+          onAbrirCatalogo: _abrirSelectorServicios,
+          onCambio: _refrescar,
+        );
     }
-    if (_paso == 1) {
-      return PasoEquipo(datos: _datos, onCambio: _refrescar);
-    }
-    return PasoServicios(
-      datos: _datos,
-      onAbrirCatalogo: _abrirSelectorServicios,
-      onCambio: _refrescar,
-    );
   }
 
   Widget _construirBarraAcciones() {
     final esUltimo = _paso == _etiquetasPasos.length - 1;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.fondoTarjetaOf(context),
-        border: Border(top: BorderSide(color: AppColors.fondoBordeOf(context))),
+    return BarraAccionInferior(
+      child: Row(
+        children: [
+          if (_paso > 0) ...[
+            Expanded(
+              child: BotonApp(
+                texto: 'Atrás',
+                tipo: TipoBoton.contorno,
+                onPressed: _guardando ? null : _retroceder,
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            flex: 2,
+            child: BotonApp(
+              texto: esUltimo ? 'Revisar y registrar' : 'Continuar',
+              icono: esUltimo ? Icons.fact_check_outlined : null,
+              cargando: _guardando,
+              onPressed: _avanzar,
+            ),
+          ),
+        ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Row(
-            children: [
-              if (_paso > 0) ...[
-                Expanded(
-                  child: SizedBox(
-                    height: 50,
-                    child: OutlinedButton.icon(
-                      onPressed: _guardando ? null : _retroceder,
-                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                      label: const Text('Atrás'),
+    );
+  }
+}
+
+/// Entrada de cada paso: se desliza desde el lado hacia el que se avanza.
+class _EntradaPaso extends StatelessWidget {
+  final int direccion;
+  final Widget child;
+
+  const _EntradaPaso({super.key, required this.direccion, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: AppTheme.duracionLarga,
+      curve: AppTheme.curvaSalida,
+      builder: (context, t, hijo) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(direccion * 28 * (1 - t), 0),
+          child: hijo,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Selector de servicios del catálogo
+// ═══════════════════════════════════════════════════════════════════
+
+class _ResultadoSelector {
+  final Set<int> seleccion;
+  final bool crearNuevo;
+
+  const _ResultadoSelector({this.seleccion = const {}, this.crearNuevo = false});
+}
+
+class _SelectorServiciosSheet extends ConsumerStatefulWidget {
+  final Set<int> seleccionInicial;
+
+  const _SelectorServiciosSheet({required this.seleccionInicial});
+
+  @override
+  ConsumerState<_SelectorServiciosSheet> createState() => _SelectorServiciosSheetState();
+}
+
+class _SelectorServiciosSheetState extends ConsumerState<_SelectorServiciosSheet> {
+  late final Set<int> _seleccion = {...widget.seleccionInicial};
+  String _consulta = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(catalogoProvider).todosLosServicios.isEmpty) {
+        ref.read(catalogoProvider.notifier).cargarServicios();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final estado = ref.watch(catalogoProvider);
+    final q = _consulta.trim().toLowerCase();
+    final servicios = estado.todosLosServicios
+        .where((s) => q.isEmpty || s.nombre.toLowerCase().contains(q))
+        .toList();
+    final azul = AppColors.primarioOf(context);
+
+    Widget contenido;
+    if (estado.isLoading && estado.todosLosServicios.isEmpty) {
+      contenido = const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    } else if (servicios.isEmpty) {
+      contenido = EstadoVacio(
+        icono: Icons.inventory_2_outlined,
+        titulo: estado.todosLosServicios.isEmpty ? 'El catálogo está vacío' : 'Sin resultados',
+        mensaje: estado.todosLosServicios.isEmpty
+            ? 'Crea el primer servicio con el botón "Nuevo".'
+            : 'Ningún servicio coincide con la búsqueda.',
+      );
+    } else {
+      contenido = ListView.builder(
+        shrinkWrap: true,
+        itemCount: servicios.length,
+        itemBuilder: (context, i) {
+          final servicio = servicios[i];
+          final marcado = _seleccion.contains(servicio.id);
+          return InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() {
+                if (marcado) {
+                  _seleccion.remove(servicio.id);
+                } else {
+                  _seleccion.add(servicio.id);
+                }
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppTheme.margen, vertical: 11),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: AppTheme.duracionCorta,
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: marcado ? azul : Colors.transparent,
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(
+                        color: marcado ? azul : AppColors.fondoBordeOf(context),
+                        width: 1.5,
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                flex: 2,
-                child: SizedBox(
-                  height: 50,
-                  child: ElevatedButton.icon(
-                    onPressed: _guardando ? null : _avanzar,
-                    icon: _guardando
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: marcado
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: AppColors.isDark(context) ? AppColors.onPrimary : Colors.white,
                           )
-                        : Icon(
-                            esUltimo
-                                ? Icons.fact_check_outlined
-                                : Icons.arrow_forward_rounded,
-                            size: 19,
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          servicio.nombre,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textoPrincipalOf(context),
                           ),
-                    label: Text(
-                      _guardando
-                          ? 'Guardando...'
-                          : esUltimo
-                              ? 'Revisar y registrar'
-                              : 'Continuar',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          servicio.categoriaFormateada,
+                          style: TextStyle(fontSize: 12, color: AppColors.textoSecundarioOf(context)),
+                        ),
+                      ],
                     ),
                   ),
+                  Text(
+                    servicio.precioFormateado,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: azul),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TituloHoja(
+              titulo: 'Servicios del catálogo',
+              subtitulo: _seleccion.isEmpty
+                  ? 'Toca para marcar los que se cotizan'
+                  : '${_seleccion.length} seleccionado${_seleccion.length == 1 ? '' : 's'}',
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 8),
+              child: TextField(
+                onChanged: (valor) => setState(() => _consulta = valor),
+                decoration: const InputDecoration(
+                  hintText: 'Buscar servicio',
+                  prefixIcon: Icon(Icons.search_rounded, size: 21),
+                  isDense: true,
                 ),
+              ),
+            ),
+            Flexible(child: contenido),
+            Container(
+              padding: const EdgeInsets.fromLTRB(AppTheme.margen, 12, AppTheme.margen, 12),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.fondoBordeOf(context))),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: BotonApp(
+                        texto: 'Nuevo',
+                        icono: Icons.add_rounded,
+                        tipo: TipoBoton.contorno,
+                        onPressed: () => Navigator.of(context).pop(
+                          const _ResultadoSelector(crearNuevo: true),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: BotonApp(
+                        texto: _seleccion.isEmpty ? 'Listo' : 'Agregar (${_seleccion.length})',
+                        icono: Icons.check_rounded,
+                        onPressed: () => Navigator.of(context).pop(
+                          _ResultadoSelector(seleccion: _seleccion),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Orden registrada
+// ═══════════════════════════════════════════════════════════════════
+
+class _DialogoExito extends StatelessWidget {
+  final OrdenModel orden;
+  final VoidCallback onVerOrden;
+  final VoidCallback onIrALista;
+
+  const _DialogoExito({
+    required this.orden,
+    required this.onVerOrden,
+    required this.onIrALista,
+  });
+
+  Future<void> _intentar(BuildContext context, Future<void> Function() accion) async {
+    try {
+      await accion();
+    } catch (e) {
+      if (context.mounted) mostrarAviso(context, 'No se pudo completar: $e', esError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final telefono = orden.cliente?.telefono ?? '';
+    final exito = AppColors.exitoOf(context);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 28, 22, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.4, end: 1),
+                  duration: const Duration(milliseconds: 520),
+                  curve: Curves.easeOutBack,
+                  builder: (context, escala, hijo) => Transform.scale(scale: escala, child: hijo),
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: exito.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.check_rounded, color: exito, size: 40),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Orden ${orden.codigoCorto} registrada',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textoPrincipalOf(context),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${orden.clienteNombreCompleto}\n${orden.descripcionEquipo}',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, height: 1.4, color: AppColors.textoSecundarioOf(context)),
+              ),
+              const SizedBox(height: 22),
+              BotonApp(
+                texto: 'Imprimir ticket',
+                icono: Icons.receipt_long_outlined,
+                onPressed: () => _intentar(context, () => PdfInvoiceService.imprimirTicket(orden)),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: BotonApp(
+                      texto: 'Stickers',
+                      icono: Icons.qr_code_2_rounded,
+                      tipo: TipoBoton.contorno,
+                      alto: 46,
+                      tamanoTexto: 14,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ImprimirScreen(orden: orden, pestanaInicial: 1),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: BotonApp(
+                      texto: 'Compartir',
+                      icono: Icons.share_outlined,
+                      tipo: TipoBoton.contorno,
+                      alto: 46,
+                      tamanoTexto: 14,
+                      onPressed: () =>
+                          _intentar(context, () => PdfInvoiceService.compartirTicket(orden)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              BotonApp(
+                texto: 'Avisar por WhatsApp',
+                icono: Icons.chat_rounded,
+                tipo: TipoBoton.whatsapp,
+                alto: 46,
+                tamanoTexto: 14,
+                onPressed: telefono.isEmpty
+                    ? null
+                    : () => WhatsappService.abrirChat(
+                          telefono: telefono,
+                          mensaje: WhatsappService.generarMensajeRecibido(
+                            nombreCliente: orden.cliente?.nombre ?? 'cliente',
+                            equipo: orden.equipo?.nombreCompleto ?? 'equipo',
+                            numeroOrden: orden.codigoCorto,
+                          ),
+                        ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(onPressed: onVerOrden, child: const Text('Ver orden')),
+                  ),
+                  Expanded(
+                    child: TextButton(onPressed: onIrALista, child: const Text('Ir a órdenes')),
+                  ),
+                ],
               ),
             ],
           ),

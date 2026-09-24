@@ -1,13 +1,27 @@
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+
 import '../../data/models/orden_model.dart';
+import '../constants/app_constants.dart';
 import '../utils/date_formatter.dart';
 
+/// Un sticker: el del equipo o el de uno de sus accesorios.
 class StickerItem {
+  /// "EQUIPO" o "ACCESORIO".
   final String titulo;
+
+  /// Lo que describe el sticker: el equipo o el accesorio.
   final String subtitulo;
+
+  /// "EQUIPO" o "ACC-01", el código que evita confundir accesorios.
+  final String codigo;
+
+  /// Número de la orden, sin almohadilla. Es también el contenido del QR.
   final String ordenCodigo;
   final String clienteNombre;
   final String? clienteTelefono;
@@ -22,29 +36,65 @@ class StickerItem {
     this.clienteTelefono,
     required this.fecha,
     this.esPrincipal = false,
-  });
+    String? codigo,
+  }) : codigo = codigo ?? (esPrincipal ? 'EQUIPO' : 'ACC');
 }
 
 class StickerLabelService {
-  /// Desglosa una orden en ítems individuales para stickers (Equipo + Accesorios)
+  static pw.MemoryImage? _logoImpresion;
+
+  /// Logo en negro para el ticket y los stickers. Se lee una sola vez; si no
+  /// se puede cargar devuelve null y el documento pone el nombre en texto,
+  /// para que imprimir nunca falle por el logo.
+  static Future<pw.MemoryImage?> logoImpresion() async {
+    if (_logoImpresion != null) return _logoImpresion;
+    try {
+      final datos = await rootBundle.load(AppConstants.logoImpresionAsset);
+      return _logoImpresion = pw.MemoryImage(datos.buffer.asUint8List());
+    } catch (e) {
+      debugPrint('No se pudo cargar el logo para imprimir: $e');
+      return null;
+    }
+  }
+
+  /// Código del accesorio según su posición: el primero es ACC-01.
+  static String codigoAccesorio(int indice) =>
+      'ACC-${(indice + 1).toString().padLeft(2, '0')}';
+
+  /// Número de la orden tal como va impreso y en el QR.
+  static String codigoOrden(OrdenModel orden) {
+    final numero = orden.numeroOrden?.trim() ?? '';
+    return numero.isNotEmpty ? numero : 'ORDEN-${orden.id}';
+  }
+
+  /// Los accesorios de la orden en el orden en que se registraron.
+  static List<String> accesoriosDe(OrdenModel orden) {
+    final texto = orden.equipo?.accesorios?.trim() ?? '';
+    if (texto.isEmpty) return const [];
+    return texto
+        .split(RegExp(r'[,;\n\+]'))
+        .map((a) => a.trim())
+        .where((a) => a.isNotEmpty)
+        .toList();
+  }
+
+  /// Desglosa una orden en stickers: uno para el equipo y uno por accesorio.
   static List<StickerItem> generarListaStickers(OrdenModel orden) {
     final List<StickerItem> stickers = [];
-    final ordenCodigo = orden.codigoVisual;
+    final ordenCodigo = codigoOrden(orden);
     final clienteNombre = orden.clienteNombreCompleto;
     final clienteTelefono = orden.cliente?.telefono;
-    final fecha = DateFormatter.formatearFechaHoraCorta(orden.createdAt);
+    final fecha = DateFormatter.formatearFechaCorta(orden.createdAt);
 
-    // 1. Sticker para el Equipo Principal
     final equipo = orden.equipo;
-    final nombreEquipo = equipo != null ? equipo.nombreCompleto : 'Equipo Técnico';
-    final serieEquipo = (equipo?.numeroSerie != null && equipo!.numeroSerie!.trim().isNotEmpty)
-        ? 'S/N: ${equipo.numeroSerie}'
-        : 'Tipo: ${equipo?.tipoFormateado ?? 'General'}';
+    final nombreEquipo = equipo != null ? equipo.nombreCompleto : 'Equipo';
+    final serie = equipo?.numeroSerie?.trim() ?? '';
 
     stickers.add(
       StickerItem(
-        titulo: '🏷️ EQUIPO PRINCIPAL',
-        subtitulo: '$nombreEquipo ($serieEquipo)',
+        titulo: 'EQUIPO',
+        codigo: 'EQUIPO',
+        subtitulo: serie.isEmpty ? nombreEquipo : '$nombreEquipo · S/N $serie',
         ordenCodigo: ordenCodigo,
         clienteNombre: clienteNombre,
         clienteTelefono: clienteTelefono,
@@ -53,43 +103,34 @@ class StickerLabelService {
       ),
     );
 
-    // 2. Stickers para cada accesorio registrado
-    if (equipo?.accesorios != null && equipo!.accesorios!.trim().isNotEmpty) {
-      final listaAccesorios = equipo.accesorios!
-          .split(RegExp(r'[,;\n\+]'))
-          .map((a) => a.trim())
-          .where((a) => a.isNotEmpty)
-          .toList();
-
-      final total = listaAccesorios.length;
-      for (int i = 0; i < total; i++) {
-        final acc = listaAccesorios[i];
-        stickers.add(
-          StickerItem(
-            titulo: '🔌 ACCESORIO [${i + 1}/$total]',
-            subtitulo: acc,
-            ordenCodigo: ordenCodigo,
-            clienteNombre: clienteNombre,
-            clienteTelefono: clienteTelefono,
-            fecha: fecha,
-            esPrincipal: false,
-          ),
-        );
-      }
+    final accesorios = accesoriosDe(orden);
+    for (var i = 0; i < accesorios.length; i++) {
+      stickers.add(
+        StickerItem(
+          titulo: 'ACCESORIO',
+          codigo: codigoAccesorio(i),
+          subtitulo: accesorios[i],
+          ordenCodigo: ordenCodigo,
+          clienteNombre: clienteNombre,
+          clienteTelefono: clienteTelefono,
+          fecha: fecha,
+        ),
+      );
     }
 
     return stickers;
   }
 
-  /// Genera un documento PDF formateado para rollo de stickers térmicos (50mm x 30mm estándar o 58mm)
+  /// PDF para rollo de stickers térmicos, uno por página. El formato por
+  /// defecto es el de 50 × 30 mm.
   static Future<Uint8List> generarPdfStickers({
     required List<StickerItem> items,
     double anchoMm = 50.0,
     double altoMm = 30.0,
   }) async {
     final pdf = pw.Document();
+    final logo = await logoImpresion();
 
-    // Convertir mm a puntos tipográficos (1 mm = 2.83465 pt)
     final formatoPagina = PdfPageFormat(
       anchoMm * PdfPageFormat.mm,
       altoMm * PdfPageFormat.mm,
@@ -98,6 +139,7 @@ class StickerLabelService {
       marginTop: 2 * PdfPageFormat.mm,
       marginBottom: 2 * PdfPageFormat.mm,
     );
+    final ladoQr = (altoMm - 7) * PdfPageFormat.mm;
 
     for (final item in items) {
       pdf.addPage(
@@ -105,93 +147,92 @@ class StickerLabelService {
           pageFormat: formatoPagina,
           build: (pw.Context context) {
             return pw.Container(
+              padding: const pw.EdgeInsets.all(2),
               decoration: pw.BoxDecoration(
                 border: pw.Border.all(color: PdfColors.black, width: 0.8),
                 borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
               ),
-              padding: const pw.EdgeInsets.all(3),
               child: pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
-                  // Lado Izquierdo: Información y texto
+                  pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data: item.ordenCodigo,
+                    width: ladoQr,
+                    height: ladoQr,
+                  ),
+                  pw.SizedBox(width: 2 * PdfPageFormat.mm),
                   pw.Expanded(
-                    flex: 3,
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: pw.MainAxisAlignment.center,
                       children: [
-                        // Encabezado
-                        pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          children: [
-                            pw.Text(
-                              'TECROBSYS',
-                              style: const pw.TextStyle(
-                                fontSize: 6.5,
-                                fontWeight: pw.FontWeight.bold,
-                              ),
-                            ),
-                            pw.Text(
-                              item.fecha,
-                              style: const pw.TextStyle(fontSize: 5, color: PdfColors.grey700),
-                            ),
-                          ],
+                        // Alto justo: con la descripción en dos líneas y el
+                        // correo, la columna ocupa casi todo el sticker, y lo
+                        // que no cabe el PDF lo descarta sin avisar. Si se
+                        // agrandan tamaños, revisar un sticker con descripción
+                        // de dos líneas.
+                        if (logo != null) ...[
+                          pw.Image(logo, height: 4.5 * PdfPageFormat.mm),
+                          pw.SizedBox(height: 1),
+                        ],
+                        // El código de la orden va solo en su línea: al lado de
+                        // la etiqueta no cabe en los ~19 mm de la columna y se
+                        // cortaba ("ORD-0").
+                        pw.Text(
+                          item.ordenCodigo,
+                          maxLines: 1,
+                          style: pw.TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
                         ),
-                        // Tipo de Ítem / Accesorio
+                        pw.SizedBox(height: 1),
                         pw.Container(
                           padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 0.5),
-                          decoration: pw.BoxDecoration(
-                            color: item.esPrincipal ? PdfColors.black : PdfColors.grey300,
-                            borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)),
+                          decoration: const pw.BoxDecoration(
+                            color: PdfColors.black,
+                            borderRadius: pw.BorderRadius.all(pw.Radius.circular(2)),
                           ),
                           child: pw.Text(
-                            item.titulo,
+                            item.codigo,
                             style: pw.TextStyle(
                               fontSize: 5.5,
                               fontWeight: pw.FontWeight.bold,
-                              color: item.esPrincipal ? PdfColors.white : PdfColors.black,
+                              color: PdfColors.white,
                             ),
                           ),
                         ),
-                        // Código de Orden destacado
-                        pw.Text(
-                          item.ordenCodigo,
-                          style: const pw.TextStyle(
-                            fontSize: 10,
-                            fontWeight: pw.FontWeight.bold,
-                          ),
-                        ),
-                        // Descripción del ítem
+                        pw.SizedBox(height: 1),
                         pw.Text(
                           item.subtitulo,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: pw.TextOverflow.clip,
-                          style: const pw.TextStyle(
-                            fontSize: 5.5,
+                          style: pw.TextStyle(
+                            fontSize: 6.5,
                             fontWeight: pw.FontWeight.bold,
                           ),
                         ),
-                        // Datos del Cliente
+                        pw.SizedBox(height: 1),
                         pw.Text(
-                          'Cli: ${item.clienteNombre}',
+                          item.clienteNombre,
                           maxLines: 1,
                           overflow: pw.TextOverflow.clip,
+                          style: const pw.TextStyle(fontSize: 5.5),
+                        ),
+                        pw.Text(
+                          // Con el logo arriba, el nombre en texto sobra.
+                          logo != null ? item.fecha : 'TECROBSYS · ${item.fecha}',
+                          maxLines: 1,
                           style: const pw.TextStyle(fontSize: 5),
                         ),
+                        // A 4.5 pt el correo cabe justo en la columna.
+                        pw.Text(
+                          AppConstants.empresaEmail,
+                          maxLines: 1,
+                          style: const pw.TextStyle(fontSize: 4.5),
+                        ),
                       ],
-                    ),
-                  ),
-                  pw.SizedBox(width: 3),
-                  // Lado Derecho: Código QR
-                  pw.Expanded(
-                    flex: 1,
-                    child: pw.Center(
-                      child: pw.BarcodeWidget(
-                        barcode: pw.Barcode.qrCode(),
-                        data: item.ordenCodigo,
-                        width: 20 * PdfPageFormat.mm,
-                        height: 20 * PdfPageFormat.mm,
-                      ),
                     ),
                   ),
                 ],
@@ -205,7 +246,8 @@ class StickerLabelService {
     return pdf.save();
   }
 
-  /// Abre el asistente de impresión / envío a impresora Bluetooth o térmica
+  /// Abre el diálogo de impresión del sistema, donde se elige la impresora
+  /// térmica o Bluetooth.
   static Future<void> imprimirStickers({
     required List<StickerItem> items,
     String tituloTrabajo = 'Stickers de Orden',

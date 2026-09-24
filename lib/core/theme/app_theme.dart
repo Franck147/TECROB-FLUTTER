@@ -2,292 +2,278 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 
+/// Tema de la app, traducido del diseño de Figma (Material 3).
+///
+/// Los dos temas salen de [_construir], así que comparten medidas, radios y
+/// tipografía y sólo cambian los colores.
 class AppTheme {
-  /// Radio de esquina compartido por tarjetas, campos y botones.
-  static const double radioTarjeta = 14;
-  static const double radioCampo = 10;
+  // ── Medidas compartidas ──
+  static const double radioTarjeta = 16;
+  static const double radioCampo = 12;
+  static const double radioBoton = 14;
+  static const double radioFab = 18;
+  static const double altoBoton = 52;
 
-  // ── MODO OSCURO (DARK THEME) ──
-  static ThemeData get darkTheme {
-    final baseTextTheme = ThemeData.dark().textTheme;
-    final textTheme = GoogleFonts.interTextTheme(baseTextTheme).apply(
-      bodyColor: AppColors.darkTextoPrincipal,
-      displayColor: AppColors.darkTextoPrincipal,
+  /// Margen lateral de las pantallas.
+  static const double margen = 20;
+
+  // ── Movimiento ──
+  static const Duration duracionCorta = Duration(milliseconds: 180);
+  static const Duration duracionMedia = Duration(milliseconds: 250);
+  static const Duration duracionLarga = Duration(milliseconds: 320);
+  static const Curve curvaSalida = Curves.easeOutCubic;
+
+  static ThemeData get lightTheme => _construir(Brightness.light);
+  static ThemeData get darkTheme => _construir(Brightness.dark);
+
+  static ThemeData _construir(Brightness brillo) {
+    final oscuro = brillo == Brightness.dark;
+
+    final fondo = oscuro ? AppColors.darkFondoPrincipal : AppColors.lightFondoPrincipal;
+    final tarjeta = oscuro ? AppColors.darkFondoTarjeta : AppColors.lightFondoTarjeta;
+    final superficie = oscuro ? AppColors.darkFondoSuperficie : AppColors.lightFondoSuperficie;
+    final campo = oscuro ? AppColors.darkFondoCampo : AppColors.lightFondoCampo;
+    final borde = oscuro ? AppColors.darkFondoBorde : AppColors.lightFondoBorde;
+    final bordeSuave = oscuro ? AppColors.darkBordeSuave : AppColors.lightBordeSuave;
+    final texto = oscuro ? AppColors.darkTextoPrincipal : AppColors.lightTextoPrincipal;
+    final textoCuerpo = oscuro ? AppColors.darkTextoCuerpo : AppColors.lightTextoCuerpo;
+    final textoSecundario = oscuro ? AppColors.darkTextoSecundario : AppColors.lightTextoSecundario;
+    final textoMuted = oscuro ? AppColors.darkTextoMuted : AppColors.lightTextoMuted;
+    final primario = oscuro ? AppColors.primarioSobreOscuro : AppColors.primario;
+    final sobrePrimario = oscuro ? AppColors.onPrimary : Colors.white;
+    final tonal = oscuro ? AppColors.primarioContenedor : AppColors.primarioContenedorClaro;
+    final error = oscuro ? AppColors.errorOscuro : AppColors.errorClaro;
+
+    final base = oscuro ? ThemeData.dark() : ThemeData.light();
+    final textTheme = GoogleFonts.interTextTheme(base.textTheme).apply(
+      bodyColor: texto,
+      displayColor: texto,
+    );
+
+    final colorScheme = ColorScheme(
+      brightness: brillo,
+      primary: primario,
+      onPrimary: sobrePrimario,
+      primaryContainer: tonal,
+      onPrimaryContainer: oscuro ? AppColors.onPrimaryContainer : AppColors.primarioOscuro,
+      secondary: oscuro ? AppColors.secondaryOscuro : AppColors.secondaryClaro,
+      onSecondary: oscuro ? AppColors.onSecondary : AppColors.onSecondaryClaro,
+      secondaryContainer:
+          oscuro ? AppColors.secondaryContainer : AppColors.secondaryContainerClaro,
+      onSecondaryContainer:
+          oscuro ? AppColors.onSecondaryContainer : AppColors.onSecondaryContainerClaro,
+      tertiary: oscuro ? AppColors.tertiaryOscuro : AppColors.tertiaryClaro,
+      onTertiary: oscuro ? AppColors.onTertiary : AppColors.onTertiaryClaro,
+      tertiaryContainer:
+          oscuro ? AppColors.tertiaryContainer : AppColors.tertiaryContainerClaro,
+      onTertiaryContainer:
+          oscuro ? AppColors.onTertiaryContainer : AppColors.onTertiaryContainerClaro,
+      error: error,
+      onError: oscuro ? AppColors.onError : AppColors.onErrorClaro,
+      errorContainer: oscuro ? AppColors.errorContainer : AppColors.errorContainerClaro,
+      onErrorContainer: oscuro ? AppColors.onErrorContainer : AppColors.onErrorContainerClaro,
+      surface: tarjeta,
+      onSurface: texto,
+      surfaceContainerHighest: superficie,
+      onSurfaceVariant: textoSecundario,
+      outline: borde,
+      outlineVariant: bordeSuave,
+    );
+
+    final formaBoton = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radioBoton),
     );
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: AppColors.darkFondoPrincipal,
-      primaryColor: AppColors.primarioSobreOscuro,
-      colorScheme: const ColorScheme(
-        brightness: Brightness.dark,
-        primary: AppColors.primary,
-        onPrimary: AppColors.onPrimary,
-        primaryContainer: AppColors.primaryContainer,
-        onPrimaryContainer: AppColors.onPrimaryContainer,
-        secondary: AppColors.secondaryOscuro,
-        onSecondary: AppColors.onSecondary,
-        secondaryContainer: AppColors.secondaryContainer,
-        onSecondaryContainer: AppColors.onSecondaryContainer,
-        tertiary: AppColors.tertiaryOscuro,
-        onTertiary: AppColors.onTertiary,
-        tertiaryContainer: AppColors.tertiaryContainer,
-        onTertiaryContainer: AppColors.onTertiaryContainer,
-        error: AppColors.errorOscuro,
-        onError: AppColors.onError,
-        errorContainer: AppColors.errorContainer,
-        onErrorContainer: AppColors.onErrorContainer,
-        surface: AppColors.darkFondoTarjeta,
-        onSurface: AppColors.darkTextoPrincipal,
-        surfaceContainerHighest: AppColors.darkFondoSuperficie,
-        onSurfaceVariant: AppColors.darkTextoSecundario,
-        outline: AppColors.darkFondoBorde,
-        outlineVariant: AppColors.outlineVariant,
-      ),
+      brightness: brillo,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: fondo,
+      canvasColor: fondo,
+      primaryColor: primario,
       textTheme: textTheme,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.darkFondoPrincipal,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-        iconTheme: IconThemeData(color: AppColors.darkTextoPrincipal),
-        titleTextStyle: TextStyle(
-          color: AppColors.darkTextoPrincipal,
-          fontSize: 19,
-          fontWeight: FontWeight.w700,
-        ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: primario,
+        selectionColor: primario.withValues(alpha: 0.25),
+        selectionHandleColor: primario,
       ),
-      cardTheme: CardThemeData(
-        color: AppColors.darkFondoTarjeta,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radioTarjeta),
-          side: const BorderSide(color: AppColors.darkFondoBorde, width: 1),
-        ),
-        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 0),
-      ),
-      inputDecorationTheme: _inputTheme(
-        relleno: AppColors.darkFondoSuperficie,
-        borde: AppColors.darkFondoBorde,
-        foco: AppColors.primarioSobreOscuro,
-        error: AppColors.errorOscuro,
-        hint: AppColors.darkTextoMuted,
-        label: AppColors.darkTextoSecundario,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primarioSobreOscuro,
-          foregroundColor: AppColors.onPrimary,
-          disabledBackgroundColor: AppColors.darkFondoSuperficie,
-          disabledForegroundColor: AppColors.darkTextoMuted,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radioCampo)),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.darkTextoPrincipal,
-          side: const BorderSide(color: AppColors.darkFondoBorde, width: 1),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radioCampo)),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: AppColors.primarioSobreOscuro,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: AppColors.darkFondoSuperficie,
-        selectedColor: AppColors.primarioContenedor,
-        checkmarkColor: AppColors.primarioSobreOscuro,
-        labelStyle: const TextStyle(color: AppColors.darkTextoSecundario, fontSize: 13),
-        secondaryLabelStyle: const TextStyle(
-          color: AppColors.primarioSobreOscuro,
-          fontWeight: FontWeight.w600,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        side: const BorderSide(color: AppColors.darkFondoBorde, width: 1),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.darkFondoTarjeta,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppColors.darkFondoBorde, width: 1),
-        ),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.darkFondoTarjeta,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        ),
-      ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.darkFondoTarjeta,
-        selectedItemColor: AppColors.primarioSobreOscuro,
-        unselectedItemColor: AppColors.darkTextoSecundario,
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
-      ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primarioSobreOscuro,
-      ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.darkFondoBorde,
-        thickness: 1,
-        space: 1,
-      ),
-    );
-  }
-
-  // ── MODO CLARO (LIGHT THEME) ──
-  static ThemeData get lightTheme {
-    final baseTextTheme = ThemeData.light().textTheme;
-    final textTheme = GoogleFonts.interTextTheme(baseTextTheme).apply(
-      bodyColor: AppColors.lightTextoPrincipal,
-      displayColor: AppColors.lightTextoPrincipal,
-    );
-
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: AppColors.lightFondoPrincipal,
-      primaryColor: AppColors.primario,
-      colorScheme: const ColorScheme(
-        brightness: Brightness.light,
-        primary: AppColors.primaryClaro,
-        onPrimary: AppColors.onPrimaryClaro,
-        primaryContainer: AppColors.primaryContainerClaro,
-        onPrimaryContainer: AppColors.onPrimaryContainerClaro,
-        secondary: AppColors.secondaryClaro,
-        onSecondary: AppColors.onSecondaryClaro,
-        secondaryContainer: AppColors.secondaryContainerClaro,
-        onSecondaryContainer: AppColors.onSecondaryContainerClaro,
-        tertiary: AppColors.tertiaryClaro,
-        onTertiary: AppColors.onTertiaryClaro,
-        tertiaryContainer: AppColors.tertiaryContainerClaro,
-        onTertiaryContainer: AppColors.onTertiaryContainerClaro,
-        error: AppColors.errorClaro,
-        onError: AppColors.onErrorClaro,
-        errorContainer: AppColors.errorContainerClaro,
-        onErrorContainer: AppColors.onErrorContainerClaro,
-        surface: AppColors.lightFondoTarjeta,
-        onSurface: AppColors.lightTextoPrincipal,
-        surfaceContainerHighest: AppColors.lightFondoSuperficie,
-        onSurfaceVariant: AppColors.lightTextoSecundario,
-        outline: AppColors.lightFondoBorde,
-        outlineVariant: AppColors.outlineVariantClaro,
-      ),
-      textTheme: textTheme,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.lightFondoTarjeta,
+      appBarTheme: AppBarTheme(
+        backgroundColor: fondo,
+        foregroundColor: texto,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        iconTheme: IconThemeData(color: AppColors.lightTextoPrincipal),
-        titleTextStyle: TextStyle(
-          color: AppColors.lightTextoPrincipal,
-          fontSize: 19,
+        iconTheme: IconThemeData(color: texto),
+        titleTextStyle: GoogleFonts.inter(
+          color: texto,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
         ),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.lightFondoTarjeta,
+        color: tarjeta,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radioTarjeta),
-          side: const BorderSide(color: AppColors.lightFondoBorde, width: 1),
+          side: BorderSide(color: bordeSuave, width: 1),
         ),
-        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 0),
+        margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: _inputTheme(
-        relleno: AppColors.lightFondoSuperficie,
-        borde: AppColors.lightFondoBorde,
-        foco: AppColors.primario,
-        error: AppColors.errorClaro,
-        hint: AppColors.lightTextoMuted,
-        label: AppColors.lightTextoSecundario,
+        relleno: campo,
+        borde: borde,
+        foco: primario,
+        error: error,
+        hint: textoMuted,
+        label: textoSecundario,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primario,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.lightFondoSuperficie,
-          disabledForegroundColor: AppColors.lightTextoMuted,
+          backgroundColor: primario,
+          foregroundColor: sobrePrimario,
+          disabledBackgroundColor: superficie,
+          disabledForegroundColor: textoMuted,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radioCampo)),
+          shadowColor: Colors.transparent,
+          minimumSize: const Size(64, 48),
+          shape: formaBoton,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.lightTextoPrincipal,
-          side: const BorderSide(color: AppColors.lightFondoBorde, width: 1),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radioCampo)),
+          foregroundColor: texto,
+          backgroundColor: tarjeta,
+          side: BorderSide(color: borde, width: 1),
+          minimumSize: const Size(64, 48),
+          shape: formaBoton,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primario,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          foregroundColor: primario,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
         ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: textoSecundario),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: primario,
+        foregroundColor: sobrePrimario,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radioFab)),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.lightFondoSuperficie,
-        selectedColor: AppColors.primarioContenedorClaro,
-        checkmarkColor: AppColors.primario,
-        labelStyle: const TextStyle(color: AppColors.lightTextoSecundario, fontSize: 13),
-        secondaryLabelStyle: const TextStyle(
-          color: AppColors.onPrimaryContainerClaro,
+        backgroundColor: tarjeta,
+        selectedColor: tonal,
+        disabledColor: superficie,
+        checkmarkColor: primario,
+        showCheckmark: true,
+        labelStyle: GoogleFonts.inter(
+          color: textoCuerpo,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
+        secondaryLabelStyle: GoogleFonts.inter(
+          color: primario,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        side: const BorderSide(color: AppColors.lightFondoBorde, width: 1),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        side: WidgetStateBorderSide.resolveWith((estados) {
+          if (estados.contains(WidgetState.selected)) {
+            return BorderSide(color: primario, width: 1);
+          }
+          return BorderSide(color: borde, width: 1);
+        }),
+        shape: const StadiumBorder(),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        side: BorderSide(color: oscuro ? AppColors.darkFondoBorde : const Color(0xFFCBD5E1), width: 1.5),
+        fillColor: WidgetStateProperty.resolveWith((estados) {
+          if (estados.contains(WidgetState.selected)) return primario;
+          return Colors.transparent;
+        }),
+        checkColor: WidgetStatePropertyAll(sobrePrimario),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((estados) {
+          if (estados.contains(WidgetState.selected)) return Colors.white;
+          return null;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((estados) {
+          if (estados.contains(WidgetState.selected)) return AppColors.verdeWhatsapp;
+          return null;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((estados) {
+          if (estados.contains(WidgetState.selected)) return Colors.transparent;
+          return null;
+        }),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.lightFondoTarjeta,
+        backgroundColor: tarjeta,
         surfaceTintColor: Colors.transparent,
-        elevation: 3,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppColors.lightFondoBorde, width: 1),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titleTextStyle: GoogleFonts.inter(
+          color: texto,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.lightFondoTarjeta,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tarjeta,
+        modalBackgroundColor: tarjeta,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        showDragHandle: true,
+        dragHandleColor: borde,
+        dragHandleSize: const Size(40, 4),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.lightFondoTarjeta,
-        selectedItemColor: AppColors.primario,
-        unselectedItemColor: AppColors.lightTextoSecundario,
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: oscuro ? AppColors.darkFondoSuperficie : AppColors.lightTextoPrincipal,
+        contentTextStyle: GoogleFonts.inter(
+          color: oscuro ? AppColors.darkTextoPrincipal : Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+        actionTextColor: oscuro ? AppColors.primarioSobreOscuro : AppColors.primarioClaro,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primario,
+      popupMenuTheme: PopupMenuThemeData(
+        color: tarjeta,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: bordeSuave),
+        ),
+        textStyle: GoogleFonts.inter(color: texto, fontSize: 14),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.lightFondoBorde,
+      listTileTheme: ListTileThemeData(
+        iconColor: textoSecundario,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: primario,
+        linearTrackColor: superficie,
+      ),
+      dividerTheme: DividerThemeData(
+        color: bordeSuave,
         thickness: 1,
         space: 1,
       ),
@@ -311,16 +297,23 @@ class AppTheme {
     return InputDecorationTheme(
       filled: true,
       fillColor: relleno,
-      hintStyle: TextStyle(color: hint, fontSize: 14),
+      hintStyle: TextStyle(color: hint, fontSize: 15),
       labelStyle: TextStyle(color: label, fontSize: 14),
       floatingLabelStyle: TextStyle(color: foco, fontSize: 14, fontWeight: FontWeight.w600),
+      prefixIconColor: WidgetStateColor.resolveWith((estados) {
+        if (estados.contains(WidgetState.focused)) return foco;
+        if (estados.contains(WidgetState.error)) return error;
+        return label;
+      }),
+      suffixIconColor: label,
       border: linea(borde, 1),
       enabledBorder: linea(borde, 1),
-      focusedBorder: linea(foco, 1.6),
+      disabledBorder: linea(borde.withValues(alpha: 0.6), 1),
+      focusedBorder: linea(foco, 1.5),
       errorBorder: linea(error, 1),
-      focusedErrorBorder: linea(error, 1.6),
+      focusedErrorBorder: linea(error, 1.5),
       errorStyle: TextStyle(color: error, fontSize: 12),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
     );
   }
 }

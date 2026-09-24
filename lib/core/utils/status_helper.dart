@@ -15,9 +15,9 @@ class StatusHelper {
   ];
 
   static const List<String> etiquetasEstados = [
-    'Pendiente',
+    'Recibido',
     'Diagnóstico',
-    'En progreso',
+    'En reparación',
     'Listo',
     'Entregado',
     'Cancelado',
@@ -30,6 +30,16 @@ class StatusHelper {
     'entregado',
     'cancelado',
     'sin_reparacion',
+  ];
+
+  /// El recorrido normal de una orden, en orden. Es lo que dibuja la línea de
+  /// tiempo del detalle.
+  static const List<String> flujoPrincipal = [
+    'pendiente',
+    'diagnostico',
+    'en_progreso',
+    'listo',
+    'entregado',
   ];
 
   static bool estaCerrada(String? estado) =>
@@ -47,11 +57,11 @@ class StatusHelper {
     if (estado == null) return 'Desconocido';
     switch (estado.toLowerCase()) {
       case 'pendiente':
-        return 'Pendiente';
+        return 'Recibido';
       case 'diagnostico':
         return 'Diagnóstico';
       case 'en_progreso':
-        return 'En progreso';
+        return 'En reparación';
       case 'listo':
         return 'Listo';
       case 'entregado':
@@ -84,6 +94,38 @@ class StatusHelper {
       default:
         return isDark ? AppColors.estadoDesconocidoTexto : AppColors.lightTextoMuted;
     }
+  }
+
+  /// Color vivo del punto que acompaña a la etiqueta del estado.
+  static Color obtenerColorPunto(String? estado, {bool isDark = true}) {
+    switch ((estado ?? '').toLowerCase()) {
+      case 'pendiente':
+        return isDark ? AppColors.estadoPendientePunto : AppColors.estadoPendientePuntoClaro;
+      case 'diagnostico':
+        return isDark ? AppColors.estadoDiagnosticoPunto : AppColors.estadoDiagnosticoPuntoClaro;
+      case 'en_progreso':
+        return isDark ? AppColors.estadoProgresoPunto : AppColors.estadoProgresoPuntoClaro;
+      case 'listo':
+        return isDark ? AppColors.estadoListoPunto : AppColors.estadoListoPuntoClaro;
+      case 'entregado':
+        return isDark ? AppColors.estadoEntregadoPunto : AppColors.estadoEntregadoPuntoClaro;
+      case 'cancelado':
+      case 'sin_reparacion':
+        return isDark ? AppColors.estadoCanceladoPunto : AppColors.estadoCanceladoPuntoClaro;
+      default:
+        return isDark ? AppColors.estadoDesconocidoTexto : AppColors.lightTextoMuted;
+    }
+  }
+
+  /// Nombre del paso en la línea de tiempo del detalle.
+  static String obtenerTextoPaso(String? estado) {
+    if ((estado ?? '').toLowerCase() == 'listo') return 'Listo para entregar';
+    return obtenerTexto(estado);
+  }
+
+  /// Etiqueta de la prioridad, con respaldo para valores desconocidos.
+  static String obtenerTextoPrioridad(String? prioridad) {
+    return prioridades[(prioridad ?? '').toLowerCase()] ?? 'Normal';
   }
 
   static Color obtenerColorFondo(String? estado, {bool isDark = true}) {

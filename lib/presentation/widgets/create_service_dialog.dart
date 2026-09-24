@@ -75,11 +75,6 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
     final esEdicion = widget.servicioExistente != null;
 
     return AlertDialog(
-      backgroundColor: AppColors.fondoTarjetaOf(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.fondoBordeOf(context)),
-      ),
       title: Text(
         esEdicion ? 'Editar Servicio' : 'Nuevo Servicio',
         style: TextStyle(

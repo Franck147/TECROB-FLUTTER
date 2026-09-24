@@ -10,6 +10,7 @@ import 'package:tecrobsys/data/models/dni_respuesta_model.dart';
 import 'package:tecrobsys/data/repositories/cliente_repository.dart';
 import 'package:tecrobsys/presentation/providers/app_providers.dart';
 import 'package:tecrobsys/presentation/screens/nueva_orden/nueva_orden_screen.dart';
+import 'package:tecrobsys/presentation/widgets/custom_text_field.dart';
 
 /// La base no conoce a nadie: toda búsqueda pasa a RENIEC.
 class _SinClientes extends ClienteRepository {
@@ -51,9 +52,10 @@ Future<void> _buscar(WidgetTester tester, DniService dni) async {
     ),
   );
 
-  // Con ocho dígitos la búsqueda arranca sola.
+  // Con ocho dígitos la búsqueda arranca sola. La etiqueta va encima del
+  // campo, así que se busca el campo completo que la contiene.
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'DNI (8 dígitos)'),
+    find.widgetWithText(CustomTextField, 'DNI (8 dígitos)'),
     '74985447',
   );
   await tester.pumpAndSettle();

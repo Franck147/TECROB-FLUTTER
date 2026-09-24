@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/dni_service.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/status_helper.dart';
 import '../../data/models/orden_model.dart';
 import '../../data/models/servicio_catalogo_model.dart';
@@ -122,12 +123,33 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(restaurandoSesion: false, isAuthenticated: false);
   }
 
-  Future<bool> login(String email, String password) async {
+  /// Inicia sesión.
+  ///
+  /// Con [soloAdministrador] la cuenta tiene que ser de administrador: es lo
+  /// que pide la pestaña "Administrador" de la pantalla de acceso. Un
+  /// administrador puede entrar también por la pestaña "Técnico".
+  Future<bool> login(
+    String email,
+    String password, {
+    bool soloAdministrador = false,
+  }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final response = await _authRepo.login(email.trim(), password.trim());
       if (response.user != null) {
         final perfil = await _authRepo.obtenerPerfilTecnico(response.user!.id);
+        if (perfil != null && soloAdministrador && !perfil.esAdmin) {
+          try {
+            await _authRepo.logout();
+          } catch (e) {
+            debugPrint('Aviso: no se pudo cerrar la sesión rechazada: $e');
+          }
+          state = state.copyWith(
+            isLoading: false,
+            errorMessage: 'Esta cuenta es de técnico. Elige «Técnico» para ingresar.',
+          );
+          return false;
+        }
         if (perfil != null) {
           state = state.copyWith(
             isLoading: false,
@@ -174,6 +196,9 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
 class DashboardState {
   final bool isLoading;
   final double totalIngresos;
+
+  /// Lo cobrado hoy, sumando los pagos registrados con fecha de hoy.
+  final double ingresosHoy;
   final double cuentasPorCobrar;
   final int totalOrdenes;
   final int equiposReparados;
@@ -194,6 +219,7 @@ class DashboardState {
   DashboardState({
     this.isLoading = false,
     this.totalIngresos = 0.0,
+    this.ingresosHoy = 0.0,
     this.cuentasPorCobrar = 0.0,
     this.totalOrdenes = 0,
     this.equiposReparados = 0,
@@ -217,6 +243,7 @@ class DashboardState {
   DashboardState copyWith({
     bool? isLoading,
     double? totalIngresos,
+    double? ingresosHoy,
     double? cuentasPorCobrar,
     int? totalOrdenes,
     int? equiposReparados,
@@ -233,6 +260,7 @@ class DashboardState {
     return DashboardState(
       isLoading: isLoading ?? this.isLoading,
       totalIngresos: totalIngresos ?? this.totalIngresos,
+      ingresosHoy: ingresosHoy ?? this.ingresosHoy,
       cuentasPorCobrar: cuentasPorCobrar ?? this.cuentasPorCobrar,
       totalOrdenes: totalOrdenes ?? this.totalOrdenes,
       equiposReparados: equiposReparados ?? this.equiposReparados,
@@ -263,7 +291,9 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
       // esto sumaba lo facturado, que cuenta como ingreso una orden que el
       // cliente todavía no ha pagado.
       double cobrado = 0.0;
+      double cobradoHoy = 0.0;
       double porCobrar = 0.0;
+      final ahora = DateTime.now();
       double facturado = 0.0;
       int facturadas = 0;
       int reparados = 0;
@@ -287,6 +317,15 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
         if (est != 'cancelado') {
           cobrado += o.totalPagado;
           porCobrar += o.saldoPendiente;
+          for (final pago in o.pagos) {
+            final fecha = DateTime.tryParse(pago.createdAt ?? '')?.toLocal();
+            if (fecha != null &&
+                fecha.year == ahora.year &&
+                fecha.month == ahora.month &&
+                fecha.day == ahora.day) {
+              cobradoHoy += pago.monto;
+            }
+          }
           facturado += o.total;
           facturadas++;
         }
@@ -321,6 +360,7 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
       state = state.copyWith(
         isLoading: false,
         totalIngresos: cobrado,
+        ingresosHoy: cobradoHoy,
         cuentasPorCobrar: porCobrar,
         totalOrdenes: todas.length,
         equiposReparados: reparados,
@@ -607,7 +647,7 @@ class DetalleOrdenNotifier extends StateNotifier<DetalleOrdenState> {
       );
       await cargarOrden();
       state = state.copyWith(
-        successMessage: 'Pago de S/ $monto registrado correctamente',
+        successMessage: 'Pago de ${CurrencyFormatter.format(monto)} registrado correctamente',
       );
       return true;
     } catch (e) {
@@ -897,7 +937,8 @@ final configuracionProvider = StateNotifierProvider<ConfiguracionNotifier, Confi
 // ═══════════════════════════════════════════════════════════════════
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(ThemeMode.dark);
+  // El diseño de Figma es claro; el oscuro sigue disponible en Ajustes.
+  ThemeModeNotifier() : super(ThemeMode.light);
 
   void toggleTheme() {
     state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;

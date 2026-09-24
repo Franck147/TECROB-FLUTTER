@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/app_colors.dart';
+
+/// Campo de texto del diseño: la etiqueta va encima, en gris, y el campo es
+/// una caja clara de 52 px con ícono a la izquierda.
 class CustomTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String label;
@@ -15,6 +19,13 @@ class CustomTextField extends StatelessWidget {
   final bool enabled;
   final bool readOnly;
   final VoidCallback? onTap;
+  final FocusNode? focusNode;
+  final TextInputAction? textInputAction;
+  final void Function(String)? onFieldSubmitted;
+  final Iterable<String>? autofillHints;
+
+  /// Estilo del texto escrito, para campos destacados como el monto.
+  final TextStyle? estiloTexto;
 
   const CustomTextField({
     super.key,
@@ -32,26 +43,52 @@ class CustomTextField extends StatelessWidget {
     this.enabled = true,
     this.readOnly = false,
     this.onTap,
+    this.focusNode,
+    this.textInputAction,
+    this.onFieldSubmitted,
+    this.autofillHints,
+    this.estiloTexto,
   });
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (label.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textoSecundarioOf(context),
+              ),
+            ),
+          ),
         TextFormField(
           controller: controller,
+          focusNode: focusNode,
           obscureText: obscureText,
           keyboardType: keyboardType,
           textCapitalization: textCapitalization,
+          textInputAction: textInputAction,
+          onFieldSubmitted: onFieldSubmitted,
+          autofillHints: autofillHints,
           validator: validator,
           onChanged: onChanged,
-          maxLines: maxLines,
+          maxLines: obscureText ? 1 : maxLines,
           enabled: enabled,
           readOnly: readOnly,
           onTap: onTap,
+          style: estiloTexto ??
+              TextStyle(
+                fontSize: 15,
+                color: AppColors.textoPrincipalOf(context),
+              ),
           decoration: InputDecoration(
-            labelText: label,
             hintText: hint,
             prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 20) : null,
             suffixIcon: suffixIcon,

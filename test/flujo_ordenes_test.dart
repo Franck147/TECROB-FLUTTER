@@ -141,9 +141,9 @@ class _RepoFalso extends OrdenRepository {
   }
 }
 
-/// Abre el diálogo de cobro como lo abre la pantalla de detalle, escribe un
-/// monto y pulsa Registrar. Devuelve lo que llegó a guardarse, o null si el
-/// diálogo lo rechazó.
+/// Abre la pantalla de cobro como la abre el detalle, escribe un monto y
+/// pulsa Confirmar. Devuelve lo que llegó a guardarse, o null si la pantalla
+/// lo rechazó.
 Future<double?> _cobrar(
   WidgetTester tester, {
   required String escribiendo,
@@ -155,11 +155,12 @@ Future<double?> _cobrar(
     home: Scaffold(
       body: Builder(
         builder: (context) => ElevatedButton(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => RegisterPaymentDialog(
-              saldoPendiente: sobreSaldo,
-              onSave: (monto, metodo, nota) => guardado = monto,
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<bool>(
+              builder: (_) => RegistrarPagoScreen(
+                saldoPendiente: sobreSaldo,
+                onSave: (monto, metodo, nota) => guardado = monto,
+              ),
             ),
           ),
           child: const Text('abrir cobro'),
@@ -171,7 +172,7 @@ Future<double?> _cobrar(
   await tester.tap(find.text('abrir cobro'));
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextFormField).first, escribiendo);
-  await tester.tap(find.text('Registrar'));
+  await tester.tap(find.byKey(const Key('confirmar-pago')));
   await tester.pumpAndSettle();
 
   return guardado;

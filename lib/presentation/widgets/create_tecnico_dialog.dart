@@ -53,11 +53,6 @@ class _CreateTecnicoDialogState extends State<CreateTecnicoDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.fondoTarjetaOf(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.fondoBordeOf(context)),
-      ),
       title: Text(
         'Nuevo Técnico',
         style: TextStyle(

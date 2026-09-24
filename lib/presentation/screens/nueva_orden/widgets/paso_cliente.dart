@@ -38,70 +38,63 @@ class PasoCliente extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final azul = AppColors.primarioOf(context);
+
     return Form(
       key: datos.claveFormCliente,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       child: TarjetaSeccion(
         titulo: 'Datos del cliente',
-        subtitulo: 'Busca por documento o escribe los datos a mano',
+        subtitulo: 'Busca por DNI o escribe los datos a mano',
         icono: Icons.person_search_rounded,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: CustomTextField(
-                    controller: datos.dni,
-                    label: 'DNI (8 dígitos)',
-                    hint: 'Opcional, acelera el registro',
-                    keyboardType: TextInputType.number,
-                    prefixIcon: Icons.badge_outlined,
-                    suffixIcon: datos.dni.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Limpiar datos del cliente',
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: _limpiarCliente,
-                          ),
-                    onChanged: (valor) {
-                      onCambio();
-                      if (valor.trim().length == 8) onBuscarDni(valor.trim());
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 52,
-                  width: 52,
-                  child: ElevatedButton(
-                    onPressed: datos.buscandoDni ? null : () => onBuscarDni(datos.dni.text.trim()),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primarioContenedorOf(context),
-                      foregroundColor: AppColors.primarioOf(context),
-                      elevation: 0,
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(
-                          color: AppColors.primarioOf(context).withValues(alpha: 0.35),
-                        ),
-                      ),
+            CustomTextField(
+              controller: datos.dni,
+              label: 'DNI (8 dígitos)',
+              hint: 'Opcional, acelera el registro',
+              keyboardType: TextInputType.number,
+              prefixIcon: Icons.badge_outlined,
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (datos.dni.text.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Limpiar datos del cliente',
+                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      onPressed: _limpiarCliente,
                     ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
                     child: datos.buscandoDni
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primarioOf(context),
+                        ? Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: azul),
                             ),
                           )
-                        : const Icon(Icons.search_rounded, size: 22),
+                        : IconButton(
+                            tooltip: 'Buscar DNI',
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.primarioContenedorOf(context),
+                              foregroundColor: azul,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(Icons.search_rounded, size: 20),
+                            onPressed: () => onBuscarDni(datos.dni.text.trim()),
+                          ),
                   ),
-                ),
-              ],
+                ],
+              ),
+              onChanged: (valor) {
+                onCambio();
+                if (valor.trim().length == 8) onBuscarDni(valor.trim());
+              },
             ),
             if (datos.dniMensaje != null) ...[
               const SizedBox(height: 10),
@@ -111,30 +104,41 @@ class PasoCliente extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 16),
-            CustomTextField(
-              controller: datos.nombre,
-              label: 'Nombres *',
-              hint: 'Ej. Juan Carlos',
-              textCapitalization: TextCapitalization.words,
-              prefixIcon: Icons.person_outline_rounded,
-              validator: (valor) =>
-                  (valor == null || valor.trim().isEmpty) ? 'Ingresa el nombre del cliente' : null,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: CustomTextField(
+                    controller: datos.nombre,
+                    label: 'Nombres *',
+                    hint: 'Juan Carlos',
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => onCambio(),
+                    validator: (valor) => (valor == null || valor.trim().isEmpty)
+                        ? 'Ingresa el nombre'
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: CustomTextField(
+                    controller: datos.apellido,
+                    label: 'Apellidos',
+                    hint: 'Pérez Quispe',
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => onCambio(),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            CustomTextField(
-              controller: datos.apellido,
-              label: 'Apellidos',
-              hint: 'Ej. Pérez Quispe',
-              textCapitalization: TextCapitalization.words,
-              prefixIcon: Icons.person_outline_rounded,
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             CustomTextField(
               controller: datos.telefono,
               label: 'Celular WhatsApp *',
               hint: 'Ej. 987654321',
               keyboardType: TextInputType.phone,
               prefixIcon: Icons.phone_android_rounded,
+              onChanged: (_) => onCambio(),
               validator: (valor) {
                 final digitos = (valor ?? '').replaceAll(RegExp(r'\D'), '');
                 if (digitos.isEmpty) return 'Ingresa el celular para avisar al cliente';
@@ -142,7 +146,7 @@ class PasoCliente extends StatelessWidget {
                 return null;
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             BloquePlegable(
               titulo: 'Datos de contacto opcionales',
               icono: Icons.alternate_email_rounded,

@@ -1,20 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/whatsapp_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/listas_por_recoger_card.dart';
+import '../../widgets/orden_card.dart';
+import '../../widgets/ui_kit.dart';
 import '../ordenes/detalle_orden_screen.dart';
 
+/// Inicio, como en el diseño: saludo, buscador, cuatro indicadores y las
+/// órdenes recientes. Debajo quedan los avisos que piden acción hoy.
 class DashboardScreen extends ConsumerStatefulWidget {
   final VoidCallback? onNavigateToOrdenes;
+
+  /// Abre el buscador de la pestaña Órdenes.
+  final VoidCallback? onBuscar;
 
   const DashboardScreen({
     super.key,
     this.onNavigateToOrdenes,
+    this.onBuscar,
   });
 
   @override
@@ -26,230 +37,142 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _cargarDatos();
+      if (mounted) _cargarDatos();
     });
   }
 
-  void _cargarDatos() {
+  Future<void> _cargarDatos() async {
     final auth = ref.read(authProvider);
-    if (auth.tecnico != null) {
-      ref.read(dashboardProvider.notifier).cargarDatos();
-    }
+    if (auth.tecnico == null) return;
+    await ref.read(dashboardProvider.notifier).cargarDatos();
+  }
+
+  Future<void> _refrescar() async {
+    if (ref.read(authProvider).tecnico == null) return;
+    await Future.wait([
+      ref.read(dashboardProvider.notifier).cargarDatos(),
+      ref.read(ordenesProvider.notifier).cargarOrdenes(),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authProvider);
-    final dashboardState = ref.watch(dashboardProvider);
-    final themeMode = ref.watch(themeModeProvider);
+    final auth = ref.watch(authProvider);
+    final estado = ref.watch(dashboardProvider);
+    final ordenes = ref.watch(ordenesProvider);
 
-    final nombreTecnico = authState.tecnico?.nombre ?? 'Técnico';
-    final rolTecnico = authState.tecnico?.esAdmin == true ? 'Administrador' : 'Técnico';
-    final fechaHoy = DateFormatter.obtenerFechaHoy();
+    final nombre = auth.tecnico?.nombreCompleto ?? 'Técnico';
+    final recientes = ordenes.todasLasOrdenes.take(4).toList();
+    final cargandoRecientes = ordenes.isLoading && ordenes.todasLasOrdenes.isEmpty;
+    final hayAvisos = estado.vencidasCount > 0 || estado.listasCount > 0;
 
     return Scaffold(
       backgroundColor: AppColors.fondoPrincipalOf(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.fondoPrincipalOf(context),
-        elevation: 0,
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primario, AppColors.primarioOscuro],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primario.withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Icon(Icons.analytics_rounded, color: Colors.white, size: 20),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Panel Ejecutivo • $nombreTecnico',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textoPrincipalOf(context),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _refrescar,
+          color: AppColors.primarioOf(context),
+          backgroundColor: AppColors.fondoTarjetaOf(context),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(AppTheme.margen, 8, AppTheme.margen, 120),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    EntradaAnimada(
+                      child: _Cabecera(
+                        nombre: nombre,
+                        conAvisos: hayAvisos,
+                        onAvisos: () => _mostrarAvisos(estado),
+                      ),
                     ),
-                  ),
-                  Text(
-                    '$rolTecnico • $fechaHoy',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.textoSecundarioOf(context),
+                    const SizedBox(height: 18),
+                    EntradaAnimada(
+                      indice: 1,
+                      child: _Buscador(onTap: widget.onBuscar),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          // Botón Rápido de Cambio de Tema (Modo Claro / Modo Oscuro)
-          IconButton(
-            icon: Icon(
-              themeMode == ThemeMode.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              color: themeMode == ThemeMode.dark ? AppColors.secondary : AppColors.primario,
-            ),
-            tooltip: themeMode == ThemeMode.dark ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro',
-            onPressed: () => ref.read(themeModeProvider.notifier).toggleTheme(),
-          ),
-          IconButton(
-            icon: Icon(Icons.refresh_rounded, color: AppColors.textoSecundarioOf(context)),
-            tooltip: 'Actualizar métricas',
-            onPressed: _cargarDatos,
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async => _cargarDatos(),
-        color: AppColors.primario,
-        backgroundColor: AppColors.fondoTarjetaOf(context),
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1000),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ══════════════════════════════════════════════════════════════
-                  //  1. NECESITA ATENCIÓN
-                  // ══════════════════════════════════════════════════════════════
-                  _buildSectionTitle(
-                    context,
-                    'NECESITA ATENCIÓN',
-                    Icons.priority_high_rounded,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildFilaAtencion(context, dashboardState),
-                  const SizedBox(height: 22),
-
-                  // ══════════════════════════════════════════════════════════════
-                  //  2. COLA DEL TALLER
-                  // ══════════════════════════════════════════════════════════════
-                  _buildSectionTitle(
-                    context,
-                    'COLA DEL TALLER · ${dashboardState.activasCount} ÓRDENES ACTIVAS',
-                    Icons.donut_large_rounded,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildBarraEstados(context, dashboardState),
-                  const SizedBox(height: 22),
-
-                  // ══════════════════════════════════════════════════════════════
-                  //  3. ALERTA: EQUIPOS LISTOS PARA ENTREGA (WHATSAPP)
-                  // ══════════════════════════════════════════════════════════════
-                  if (dashboardState.ordenesListasParaEntrega.isNotEmpty) ...[
-                    _buildSectionTitle(
-                      context,
-                      'LISTAS POR RECOGER (${dashboardState.ordenesListasParaEntrega.length})',
-                      Icons.notifications_active_rounded,
-                      color: AppColors.verdeWhatsapp,
+                    const SizedBox(height: 18),
+                    EntradaAnimada(
+                      indice: 2,
+                      child: _Indicadores(
+                        estado: estado,
+                        onActivas: () => _verOrdenesPorEstado(null),
+                        onListas: () => _verOrdenesPorEstado('listo'),
+                        onSinDiagnostico: () => _verOrdenesPorEstado('pendiente'),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    ListasPorRecogerCard(
-                      ordenes: dashboardState.ordenesListasParaEntrega,
-                      onAvisar: _avisarPorWhatsapp,
-                      onAbrirOrden: _abrirOrden,
+                    if (estado.vencidasCount > 0) ...[
+                      const SizedBox(height: 14),
+                      EntradaAnimada(
+                        indice: 3,
+                        child: BannerAviso(
+                          tono: TonoBanner.peligro,
+                          icono: Icons.warning_amber_rounded,
+                          texto: _textoVencidas(estado),
+                          accion: 'Ver',
+                          onAccion: _verOrdenesVencidas,
+                        ),
+                      ),
+                    ],
+                    if (estado.ordenesListasParaEntrega.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      EncabezadoSeccion(
+                        titulo: 'Listas por recoger',
+                        accion: 'Ver todas',
+                        onAccion: () => _verOrdenesPorEstado('listo'),
+                      ),
+                      const SizedBox(height: 12),
+                      ListasPorRecogerCard(
+                        ordenes: estado.ordenesListasParaEntrega,
+                        onAvisar: _avisarPorWhatsapp,
+                        onAbrirOrden: (orden) => _abrirOrden(orden),
+                        maxVisibles: 3,
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    EncabezadoSeccion(
+                      titulo: 'Órdenes recientes',
+                      accion: 'Ver todas',
+                      onAccion: () => _verOrdenesPorEstado(null),
                     ),
-                    const SizedBox(height: 22),
-                  ],
-
-                  // ══════════════════════════════════════════════════════════════
-                  //  4. TIPOS DE EQUIPO ATENDIDOS
-                  // ══════════════════════════════════════════════════════════════
-                  _buildSectionTitle(context, 'EQUIPOS ATENDIDOS EN TALLER', Icons.devices_rounded),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.fondoTarjetaOf(context),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.fondoBordeOf(context)),
-                    ),
-                    child: dashboardState.distribucionTiposEquipo.isEmpty
-                        ? Center(
-                            child: Text(
-                              'No hay equipos registrados aún',
-                              style: TextStyle(color: AppColors.textoSecundarioOf(context), fontSize: 13),
+                    const SizedBox(height: 12),
+                    if (cargandoRecientes)
+                      const ListaEsqueleto(cantidad: 2, padding: EdgeInsets.zero)
+                    else if (recientes.isEmpty)
+                      const TarjetaApp(
+                        child: EstadoVacio(
+                          icono: Icons.assignment_outlined,
+                          titulo: 'Aún no hay órdenes',
+                          mensaje: 'Toca el botón + para registrar la primera.',
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < recientes.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: EntradaAnimada(
+                            key: ValueKey('reciente-${recientes[i].id}'),
+                            indice: i + 3,
+                            child: OrdenCard(
+                              orden: recientes[i],
+                              heroTag: 'inicio-orden-${recientes[i].id}',
+                              onTap: () => _abrirOrden(
+                                recientes[i],
+                                heroTag: 'inicio-orden-${recientes[i].id}',
+                              ),
                             ),
-                          )
-                        : Column(
-                            children: dashboardState.distribucionTiposEquipo.entries.map((entry) {
-                              final tipo = entry.key;
-                              final cant = entry.value;
-                              final total = dashboardState.totalOrdenes;
-                              final pct = total > 0 ? (cant / total) : 0.0;
-
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 6),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      StatusHelper.obtenerIconoEquipo(tipo),
-                                      size: 18,
-                                      color: AppColors.primario,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    SizedBox(
-                                      width: 110,
-                                      child: Text(
-                                        StatusHelper.obtenerTipoEquipoTexto(tipo),
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.textoPrincipalOf(context),
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: LinearProgressIndicator(
-                                          value: pct,
-                                          minHeight: 8,
-                                          backgroundColor: AppColors.fondoSuperficieOf(context),
-                                          color: AppColors.primario,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      '$cant (${(pct * 100).toStringAsFixed(0)}%)',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.textoSecundarioOf(context),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
                           ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                        ),
+                    const SizedBox(height: 12),
+                    const EncabezadoSeccion(titulo: 'Resumen del taller'),
+                    const SizedBox(height: 12),
+                    _ResumenTaller(estado: estado),
+                  ],
+                ),
               ),
             ),
           ),
@@ -258,97 +181,77 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildSectionTitle(BuildContext context, String title, IconData icon, {Color? color}) {
-    final titleColor = color ?? AppColors.textoPrincipalOf(context);
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: titleColor),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.8,
-            color: titleColor,
-          ),
-        ),
-      ],
-    );
+  String _textoVencidas(DashboardState estado) {
+    final n = estado.vencidasCount;
+    final dias = estado.diasMaximoRetraso;
+    final cuantas = n == 1 ? '1 orden pasó su fecha' : '$n órdenes pasaron su fecha';
+    return '$cuantas de entrega. La más antigua lleva $dias ${dias == 1 ? 'día' : 'días'}.';
   }
 
-  // ══════════════════════════════════════════════════════════════════════
-  //  NECESITA ATENCIÓN
-  // ══════════════════════════════════════════════════════════════════════
+  // ── Avisos ──
 
-  /// Las tres cosas que pueden requerir acción hoy. Cada tarjeta abre la
-  /// lista de órdenes ya filtrada, para no tener que buscarlas a mano.
-  Widget _buildFilaAtencion(BuildContext context, DashboardState estado) {
-    final vencidas = estado.vencidasCount;
-    final retraso = estado.diasMaximoRetraso;
+  void _mostrarAvisos(DashboardState estado) {
+    mostrarHoja<void>(
+      context,
+      builder: (ctx) {
+        final opciones = <Widget>[
+          if (estado.vencidasCount > 0)
+            OpcionHoja(
+              icono: Icons.warning_amber_rounded,
+              color: AppColors.errorOf(ctx),
+              titulo: estado.vencidasCount == 1
+                  ? '1 orden pasada de fecha'
+                  : '${estado.vencidasCount} órdenes pasadas de fecha',
+              subtitulo:
+                  'La más antigua lleva ${estado.diasMaximoRetraso} ${estado.diasMaximoRetraso == 1 ? 'día' : 'días'}',
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _verOrdenesVencidas();
+              },
+            ),
+          if (estado.listasCount > 0)
+            OpcionHoja(
+              icono: Icons.check_circle_outline_rounded,
+              color: AppColors.exitoOf(ctx),
+              titulo: estado.listasCount == 1
+                  ? '1 equipo listo por recoger'
+                  : '${estado.listasCount} equipos listos por recoger',
+              subtitulo: 'Avisa al cliente por WhatsApp',
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _verOrdenesPorEstado('listo');
+              },
+            ),
+          if (estado.pendientesCount > 0)
+            OpcionHoja(
+              icono: Icons.hourglass_top_rounded,
+              color: AppColors.avisoOf(ctx),
+              titulo: estado.pendientesCount == 1
+                  ? '1 orden sin diagnosticar'
+                  : '${estado.pendientesCount} órdenes sin diagnosticar',
+              subtitulo: 'Recibidas y aún sin revisar',
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _verOrdenesPorEstado('pendiente');
+              },
+            ),
+        ];
 
-    final tarjetas = [
-      _buildTarjetaAtencion(
-        context: context,
-        titulo: 'Pasadas de fecha',
-        valor: '$vencidas',
-        detalle: vencidas == 0
-            ? 'Todo dentro del plazo'
-            : 'La más antigua lleva $retraso ${retraso == 1 ? 'día' : 'días'}',
-        icono: Icons.warning_amber_rounded,
-        color: AppColors.errorOf(context),
-        resaltar: vencidas > 0,
-        onTap: vencidas == 0 ? null : _verOrdenesVencidas,
-      ),
-      _buildTarjetaAtencion(
-        context: context,
-        titulo: 'Listas por recoger',
-        valor: '${estado.listasCount}',
-        detalle: estado.listasCount == 0
-            ? 'Nada esperando al cliente'
-            : 'Avisar por WhatsApp',
-        icono: Icons.check_circle_outline_rounded,
-        color: AppColors.exitoOf(context),
-        onTap: estado.listasCount == 0 ? null : () => _verOrdenesPorEstado('listo'),
-      ),
-      _buildTarjetaAtencion(
-        context: context,
-        titulo: 'Sin diagnosticar',
-        valor: '${estado.pendientesCount}',
-        detalle: estado.pendientesCount == 0
-            ? 'Ninguna esperando revisión'
-            : 'Ingresadas y aún sin revisar',
-        icono: Icons.pending_actions_rounded,
-        color: AppColors.avisoOf(context),
-        onTap: estado.pendientesCount == 0 ? null : () => _verOrdenesPorEstado('pendiente'),
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // En pantallas angostas las tres tarjetas se apilan.
-        if (constraints.maxWidth < 620) {
-          return Column(
-            children: [
-              for (var i = 0; i < tarjetas.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
-                tarjetas[i],
-              ],
-            ],
-          );
-        }
-
-        // IntrinsicHeight acota la altura de la fila. Sin él, `stretch` pide a
-        // las tarjetas que llenen un alto sin límite, porque esto vive dentro
-        // de un scroll vertical, y la fila nunca llega a medirse.
-        return IntrinsicHeight(
-          child: Row(
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < tarjetas.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(child: tarjetas[i]),
-              ],
+              const TituloHoja(titulo: 'Avisos del taller'),
+              if (opciones.isEmpty)
+                const EstadoVacio(
+                  icono: Icons.notifications_none_rounded,
+                  titulo: 'Todo en orden',
+                  mensaje: 'No hay órdenes atrasadas ni equipos esperando al cliente.',
+                )
+              else
+                ...opciones,
+              const SizedBox(height: 12),
             ],
           ),
         );
@@ -356,226 +259,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildTarjetaAtencion({
-    required BuildContext context,
-    required String titulo,
-    required String valor,
-    required String detalle,
-    required IconData icono,
-    required Color color,
-    required VoidCallback? onTap,
-    bool resaltar = false,
-  }) {
-    final isDark = AppColors.isDark(context);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: AppColors.fondoTarjetaOf(context),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: resaltar
-                  ? color.withValues(alpha: isDark ? 0.5 : 0.4)
-                  : AppColors.fondoBordeOf(context),
-              width: resaltar ? 1.3 : 1,
-            ),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: isDark ? 0.16 : 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(icono, color: color, size: 16),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      titulo,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textoSecundarioOf(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                valor,
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: color),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                detalle,
-                style: TextStyle(fontSize: 11.5, color: AppColors.textoMutedOf(context)),
-              ),
-              if (onTap != null) ...[
-                const SizedBox(height: 9),
-                Row(
-                  children: [
-                    Text(
-                      'Ver estas órdenes',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primarioOf(context),
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 13,
-                      color: AppColors.primarioOf(context),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════════════
-  //  COLA DEL TALLER
-  // ══════════════════════════════════════════════════════════════════════
-
-  /// Los cuatro estados activos en una sola barra proporcional, con su
-  /// leyenda debajo. Sustituye a las cinco barras de progreso separadas.
-  Widget _buildBarraEstados(BuildContext context, DashboardState estado) {
-    final tramos = <_TramoEstado>[
-      _TramoEstado('Pendiente', estado.distribucionEstados['pendiente'] ?? 0,
-          AppColors.avisoOf(context)),
-      _TramoEstado('Diagnóstico', estado.distribucionEstados['diagnostico'] ?? 0,
-          AppColors.isDark(context)
-              ? AppColors.estadoDiagnosticoTexto
-              : AppColors.estadoDiagnosticoTextoClaro),
-      _TramoEstado('En progreso', estado.distribucionEstados['en_progreso'] ?? 0,
-          AppColors.primarioOf(context)),
-      _TramoEstado('Listo', estado.distribucionEstados['listo'] ?? 0,
-          AppColors.exitoOf(context)),
-    ];
-
-    final total = tramos.fold<int>(0, (suma, t) => suma + t.cantidad);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.fondoTarjetaOf(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.fondoBordeOf(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              height: 22,
-              child: total == 0
-                  ? Container(
-                      color: AppColors.fondoSuperficieOf(context),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'No hay órdenes activas en el taller',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textoMutedOf(context),
-                        ),
-                      ),
-                    )
-                  : Row(
-                      children: [
-                        for (final tramo in tramos)
-                          if (tramo.cantidad > 0)
-                            Expanded(
-                              flex: tramo.cantidad,
-                              child: Container(
-                                color: tramo.color,
-                                alignment: Alignment.center,
-                                child: Text(
-                                  '${tramo.cantidad}',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      ],
-                    ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 18,
-            runSpacing: 8,
-            children: [
-              for (final tramo in tramos)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: tramo.color,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${tramo.etiqueta} ${tramo.cantidad}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textoSecundarioOf(context),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════════════
-  //  NAVEGACIÓN A LA LISTA DE ÓRDENES
-  // ══════════════════════════════════════════════════════════════════════
+  // ── Navegación ──
 
   /// Abre el chat de WhatsApp con el aviso de que el equipo ya está listo.
   void _avisarPorWhatsapp(OrdenModel orden) {
     final telefono = orden.cliente?.telefono ?? '';
     if (telefono.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('El cliente no tiene teléfono registrado')),
-      );
+      mostrarAviso(context, 'El cliente no tiene teléfono registrado', esError: true);
       return;
     }
 
@@ -591,17 +281,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   /// Al volver del detalle se recargan las métricas, porque la orden pudo
   /// entregarse o cobrarse desde ahí.
-  void _abrirOrden(OrdenModel orden) {
+  void _abrirOrden(OrdenModel orden, {String? heroTag}) {
     Navigator.of(context)
         .push(
-          MaterialPageRoute(
-            builder: (_) => DetalleOrdenScreen(ordenId: orden.id),
+          MaterialPageRoute<void>(
+            builder: (_) => DetalleOrdenScreen(ordenId: orden.id, heroTag: heroTag),
           ),
         )
-        .then((_) => _cargarDatos());
+        .then((_) => _refrescar());
   }
 
-  void _verOrdenesPorEstado(String estado) {
+  void _verOrdenesPorEstado(String? estado) {
     ref.read(ordenesProvider.notifier).setFiltroEstado(estado);
     widget.onNavigateToOrdenes?.call();
   }
@@ -612,11 +302,415 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 }
 
-/// Un tramo de la barra apilada de estados.
-class _TramoEstado {
-  final String etiqueta;
-  final int cantidad;
-  final Color color;
+// ═══════════════════════════════════════════════════════════════════
+//  Piezas de Inicio
+// ═══════════════════════════════════════════════════════════════════
 
-  const _TramoEstado(this.etiqueta, this.cantidad, this.color);
+class _Cabecera extends StatelessWidget {
+  final String nombre;
+  final bool conAvisos;
+  final VoidCallback onAvisos;
+
+  const _Cabecera({
+    required this.nombre,
+    required this.conAvisos,
+    required this.onAvisos,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        AvatarIniciales(nombre: nombre),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${DateFormatter.saludo()},',
+                style: TextStyle(fontSize: 13, color: AppColors.textoSecundarioOf(context)),
+              ),
+              Text(
+                nombre,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textoPrincipalOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+        BotonIcono(
+          icono: Icons.notifications_none_rounded,
+          tooltip: 'Avisos',
+          conPunto: conAvisos,
+          onPressed: onAvisos,
+        ),
+      ],
+    );
+  }
+}
+
+/// Buscador de Inicio. No escribe aquí: abre el de la pestaña Órdenes, que
+/// es donde están los resultados.
+class _Buscador extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const _Buscador({this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.fondoTarjetaOf(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: AppColors.fondoBordeOf(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(Icons.search_rounded, size: 21, color: AppColors.textoSecundarioOf(context)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Buscar orden, cliente o N° de serie',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: AppColors.textoMutedOf(context)),
+                ),
+              ),
+              IconoCuadro(
+                icono: Icons.tune_rounded,
+                color: AppColors.primarioOf(context),
+                fondo: AppColors.primarioContenedorOf(context),
+                tamano: 34,
+                tamanoIcono: 18,
+                radio: 10,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Los cuatro indicadores de la cuadrícula de Inicio.
+class _Indicadores extends StatelessWidget {
+  final DashboardState estado;
+  final VoidCallback onActivas;
+  final VoidCallback onListas;
+  final VoidCallback onSinDiagnostico;
+
+  const _Indicadores({
+    required this.estado,
+    required this.onActivas,
+    required this.onListas,
+    required this.onSinDiagnostico,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final oscuro = AppColors.isDark(context);
+
+    final activas = _Indicador(
+      icono: Icons.assignment_outlined,
+      color: AppColors.primarioOf(context),
+      fondo: AppColors.primarioContenedorOf(context),
+      valor: '${estado.activasCount}',
+      etiqueta: 'Órdenes activas',
+      onTap: onActivas,
+    );
+    final listas = _Indicador(
+      icono: Icons.check_rounded,
+      color: StatusHelper.obtenerColorTexto('listo', isDark: oscuro),
+      fondo: StatusHelper.obtenerColorFondo('listo', isDark: oscuro),
+      valor: '${estado.listasCount}',
+      etiqueta: 'Listas para entregar',
+      onTap: onListas,
+    );
+    final sinDiagnostico = _Indicador(
+      icono: Icons.hourglass_top_rounded,
+      color: oscuro ? AppColors.secondaryOscuro : AppColors.estadoPendienteTextoClaro,
+      fondo: oscuro ? AppColors.secondaryContainer : AppColors.secondaryContainerClaro,
+      valor: '${estado.pendientesCount}',
+      etiqueta: 'Sin diagnosticar',
+      onTap: onSinDiagnostico,
+      colorIcono: oscuro ? AppColors.secondaryOscuro : const Color(0xFFB45309),
+    );
+    final cobrado = _Indicador(
+      icono: Icons.attach_money_rounded,
+      color: StatusHelper.obtenerColorTexto('en_progreso', isDark: oscuro),
+      fondo: StatusHelper.obtenerColorFondo('en_progreso', isDark: oscuro),
+      valor: CurrencyFormatter.format(estado.ingresosHoy),
+      etiqueta: 'Cobrado hoy',
+    );
+
+    return LayoutBuilder(
+      builder: (context, restricciones) {
+        // En pantallas anchas los cuatro caben en una fila.
+        if (restricciones.maxWidth >= 640) {
+          return Row(
+            children: [
+              Expanded(child: activas),
+              const SizedBox(width: 12),
+              Expanded(child: listas),
+              const SizedBox(width: 12),
+              Expanded(child: sinDiagnostico),
+              const SizedBox(width: 12),
+              Expanded(child: cobrado),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: activas),
+                const SizedBox(width: 12),
+                Expanded(child: listas),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(child: sinDiagnostico),
+                const SizedBox(width: 12),
+                Expanded(child: cobrado),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Indicador extends StatelessWidget {
+  final IconData icono;
+  final Color color;
+  final Color fondo;
+  final Color? colorIcono;
+  final String valor;
+  final String etiqueta;
+  final VoidCallback? onTap;
+
+  const _Indicador({
+    required this.icono,
+    required this.color,
+    required this.fondo,
+    required this.valor,
+    required this.etiqueta,
+    this.colorIcono,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TarjetaApp(
+      padding: const EdgeInsets.all(14),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconoCuadro(
+            icono: icono,
+            color: colorIcono ?? color,
+            fondo: fondo,
+            tamano: 36,
+            tamanoIcono: 18,
+            radio: 10,
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(valor),
+              tween: Tween<double>(begin: 0.6, end: 1),
+              duration: AppTheme.duracionLarga,
+              curve: Curves.easeOutBack,
+              builder: (context, escala, hijo) => Transform.scale(
+                scale: escala,
+                alignment: Alignment.centerLeft,
+                child: hijo,
+              ),
+              child: Text(
+                valor,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textoPrincipalOf(context),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            etiqueta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textoSecundarioOf(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La cola del taller en una barra proporcional por estado, y el reparto de
+/// tipos de equipo atendidos.
+class _ResumenTaller extends StatelessWidget {
+  final DashboardState estado;
+
+  const _ResumenTaller({required this.estado});
+
+  @override
+  Widget build(BuildContext context) {
+    final oscuro = AppColors.isDark(context);
+    const estadosActivos = ['pendiente', 'diagnostico', 'en_progreso', 'listo'];
+    final tramos = [
+      for (final e in estadosActivos)
+        (
+          etiqueta: StatusHelper.obtenerTexto(e),
+          cantidad: estado.distribucionEstados[e] ?? 0,
+          color: StatusHelper.obtenerColorPunto(e, isDark: oscuro),
+        ),
+    ];
+    final total = tramos.fold<int>(0, (suma, t) => suma + t.cantidad);
+    final tipos = estado.distribucionTiposEquipo.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    return TarjetaApp(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Cola del taller · ${estado.activasCount} activas',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textoPrincipalOf(context),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 12,
+              child: total == 0
+                  ? ColoredBox(color: AppColors.fondoSuperficieOf(context))
+                  : Row(
+                      children: [
+                        for (final tramo in tramos)
+                          if (tramo.cantidad > 0)
+                            Expanded(
+                              flex: tramo.cantidad,
+                              child: ColoredBox(color: tramo.color),
+                            ),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            children: [
+              for (final tramo in tramos)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(color: tramo.color, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${tramo.etiqueta} ${tramo.cantidad}',
+                      style: TextStyle(fontSize: 12, color: AppColors.textoSecundarioOf(context)),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          if (tipos.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Divider(height: 1, color: AppColors.bordeSuaveOf(context)),
+            const SizedBox(height: 14),
+            Text(
+              'Equipos atendidos',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textoPrincipalOf(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final tipo in tipos)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Icon(
+                      StatusHelper.obtenerIconoEquipo(tipo.key),
+                      size: 18,
+                      color: AppColors.primarioOf(context),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 96,
+                      child: Text(
+                        StatusHelper.obtenerTipoEquipoTexto(tipo.key),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: AppColors.textoCuerpoOf(context)),
+                      ),
+                    ),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: estado.totalOrdenes > 0 ? tipo.value / estado.totalOrdenes : 0,
+                          minHeight: 6,
+                          backgroundColor: AppColors.fondoSuperficieOf(context),
+                          color: AppColors.primarioOf(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${tipo.value}',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textoPrincipalOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
 }

@@ -102,11 +102,6 @@ class _EditOrdenDialogState extends State<EditOrdenDialog> {
     final subtotal = widget.orden.subtotal;
 
     return AlertDialog(
-      backgroundColor: AppColors.fondoTarjetaOf(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.fondoBordeOf(context)),
-      ),
       title: Text(
         'Editar ${widget.orden.codigoVisual}',
         style: TextStyle(

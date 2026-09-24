@@ -42,9 +42,26 @@ class NuevaOrdenFormulario {
     'Memoria USB',
     'Teclado',
   ];
+
+  /// Accesorios marcados, en el orden en que se marcaron. Ese orden numera
+  /// los stickers: el primero es ACC-01.
   final Set<String> accesorios = {};
 
-  // ── Paso 3: Servicios y cobro ──
+  /// Accesorios escritos a mano que siguen en la lista aunque se desmarquen.
+  final List<String> accesoriosExtra = [];
+
+  // ── Paso 3: Estado físico al recibir ──
+  static const List<String> opcionesEstadoFisico = [
+    'Rayones',
+    'Golpes',
+    'No enciende',
+    'Pantalla rota',
+    'Teclas faltantes',
+    'Humedad',
+  ];
+  final Set<String> estadoFisico = {};
+
+  // ── Paso 4: Servicios y cobro ──
   final claveFormCobro = GlobalKey<FormState>();
   final List<ServicioCatalogoModel> servicios = [];
   String prioridad = 'normal';
@@ -79,6 +96,28 @@ class NuevaOrdenFormulario {
     return partes.isEmpty ? 'Sin nombre' : partes.join(' ');
   }
 
+  /// Las observaciones de recepción tal como se guardan: primero el estado
+  /// físico marcado con chips y luego lo escrito a mano.
+  String get descripcionParaGuardar {
+    final partes = <String>[];
+    if (estadoFisico.isNotEmpty) partes.add('Estado: ${estadoFisico.join(', ')}.');
+    final escrito = descripcion.text.trim();
+    if (escrito.isNotEmpty) partes.add(escrito);
+    return partes.join(' ');
+  }
+
+  /// Agrega un accesorio escrito a mano y lo deja marcado. Las comas y los
+  /// signos "+" se quitan porque son los separadores con que se guarda la
+  /// lista.
+  void agregarAccesorio(String texto) {
+    final limpio = texto.replaceAll(RegExp(r'[,;\n\+]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (limpio.isEmpty) return;
+    if (!accesoriosSugeridos.contains(limpio) && !accesoriosExtra.contains(limpio)) {
+      accesoriosExtra.add(limpio);
+    }
+    accesorios.add(limpio);
+  }
+
   String get resumenEquipo {
     final partes = [marca.text.trim(), modelo.text.trim()]
         .where((p) => p.isNotEmpty)
@@ -96,6 +135,8 @@ class NuevaOrdenFormulario {
     metodoAdelanto = 'efectivo';
     fechaPrometida = null;
     accesorios.clear();
+    accesoriosExtra.clear();
+    estadoFisico.clear();
     servicios.clear();
     for (final c in _todosLosControladores) {
       c.clear();

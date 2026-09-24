@@ -73,7 +73,7 @@ void main() {
     await tester.enterText(campos.at(0), 'tecnico@taller.pe');
     await tester.enterText(campos.at(1), 'secreto123');
 
-    final boton = find.text('INGRESAR AL SISTEMA');
+    final boton = find.text('Ingresar');
     await tester.ensureVisible(boton);
     await tester.tap(boton);
 

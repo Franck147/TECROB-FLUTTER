@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/status_helper.dart';
 import '../../../widgets/custom_text_field.dart';
 import '../nueva_orden_formulario.dart';
@@ -25,12 +27,11 @@ class PasoEquipo extends StatelessWidget {
     'otro',
   ];
 
-  void _agregarAccesorioPersonalizado() {
-    final texto = datos.accesorioPersonalizado.text.trim();
-    if (texto.isEmpty) return;
-    datos.accesorios.add(texto);
-    datos.accesorioPersonalizado.clear();
-    onCambio();
+  /// Nombre corto para que quepa en el recuadro.
+  static String _etiquetaCorta(String tipo) {
+    if (tipo == 'computadora') return 'PC';
+    if (tipo == 'fotocopiadora') return 'Copiadora';
+    return StatusHelper.obtenerTipoEquipoTexto(tipo);
   }
 
   @override
@@ -38,179 +39,184 @@ class PasoEquipo extends StatelessWidget {
     return Form(
       key: datos.claveFormEquipo,
       autovalidateMode: AutovalidateMode.onUserInteraction,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TarjetaSeccion(
-            titulo: 'Equipo recibido',
-            subtitulo: 'Qué entra al taller y con qué falla llega',
-            icono: Icons.devices_other_rounded,
-            child: Column(
+      child: TarjetaSeccion(
+        titulo: 'Equipo recibido',
+        subtitulo: 'Qué entra al taller y con qué falla llega',
+        icono: Icons.devices_other_rounded,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const EtiquetaCampo('Tipo de equipo'),
+            LayoutBuilder(
+              builder: (context, restricciones) {
+                const separacion = 10.0;
+                // Se redondea hacia abajo para que los decimales no manden el
+                // cuarto recuadro a la fila siguiente.
+                final ancho = ((restricciones.maxWidth - separacion * 3) / 4).floorToDouble();
+                return Wrap(
+                  spacing: separacion,
+                  runSpacing: separacion,
+                  children: [
+                    for (final tipo in _tipos)
+                      SizedBox(
+                        width: ancho,
+                        child: _RecuadroTipo(
+                          icono: StatusHelper.obtenerIconoEquipo(tipo),
+                          etiqueta: _etiquetaCorta(tipo),
+                          seleccionado: datos.tipoEquipo == tipo,
+                          onTap: () {
+                            datos.tipoEquipo = tipo;
+                            onCambio();
+                          },
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 20),
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const EtiquetaCampo('Tipo de equipo'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _tipos.map((tipo) {
-                    final seleccionado = datos.tipoEquipo == tipo;
-                    return ChoiceChip(
-                      avatar: Icon(
-                        StatusHelper.obtenerIconoEquipo(tipo),
-                        size: 16,
-                        color: seleccionado
-                            ? AppColors.primarioOf(context)
-                            : AppColors.textoSecundarioOf(context),
-                      ),
-                      label: Text(StatusHelper.obtenerTipoEquipoTexto(tipo)),
-                      selected: seleccionado,
-                      onSelected: (activo) {
-                        if (!activo) return;
-                        datos.tipoEquipo = tipo;
-                        onCambio();
-                      },
-                    );
-                  }).toList(),
+                Expanded(
+                  child: CustomTextField(
+                    controller: datos.marca,
+                    label: 'Marca *',
+                    hint: 'HP, Lenovo...',
+                    textCapitalization: TextCapitalization.characters,
+                    onChanged: (_) => onCambio(),
+                    validator: (valor) =>
+                        (valor == null || valor.trim().isEmpty) ? 'Ingresa la marca' : null,
+                  ),
                 ),
-                const SizedBox(height: 18),
-                CustomTextField(
-                  controller: datos.marca,
-                  label: 'Marca *',
-                  hint: 'Ej. Lenovo, HP, Dell...',
-                  textCapitalization: TextCapitalization.characters,
-                  prefixIcon: Icons.sell_outlined,
-                  validator: (valor) =>
-                      (valor == null || valor.trim().isEmpty) ? 'Ingresa la marca del equipo' : null,
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: datos.modelo,
-                  label: 'Modelo',
-                  hint: 'Ej. ThinkPad E14',
-                  textCapitalization: TextCapitalization.characters,
-                  prefixIcon: Icons.numbers_rounded,
-                ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: datos.desperfecto,
-                  label: 'Falla reportada *',
-                  hint: 'Describe con las palabras del cliente...',
-                  textCapitalization: TextCapitalization.sentences,
-                  maxLines: 3,
-                  validator: (valor) => (valor == null || valor.trim().isEmpty)
-                      ? 'Describe la falla que reporta el cliente'
-                      : null,
-                ),
-                const SizedBox(height: 14),
-                BloquePlegable(
-                  titulo: 'Más detalles del equipo',
-                  icono: Icons.description_outlined,
-                  child: Column(
-                    children: [
-                      CustomTextField(
-                        controller: datos.serie,
-                        label: 'N° de serie',
-                        hint: 'Opcional',
-                        textCapitalization: TextCapitalization.characters,
-                        prefixIcon: Icons.qr_code_2_rounded,
-                      ),
-                      const SizedBox(height: 12),
-                      CustomTextField(
-                        controller: datos.contrasena,
-                        label: 'PIN o contraseña del equipo',
-                        hint: 'Necesaria para poder probarlo',
-                        prefixIcon: Icons.password_rounded,
-                      ),
-                      const SizedBox(height: 12),
-                      CustomTextField(
-                        controller: datos.descripcion,
-                        label: 'Observaciones de recepción',
-                        hint: 'Ej. Carcasa rayada, falta una tecla...',
-                        textCapitalization: TextCapitalization.sentences,
-                        maxLines: 3,
-                        prefixIcon: Icons.notes_rounded,
-                      ),
-                    ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: CustomTextField(
+                    controller: datos.modelo,
+                    label: 'Modelo',
+                    hint: 'Pavilion 15',
+                    textCapitalization: TextCapitalization.characters,
+                    onChanged: (_) => onCambio(),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 14),
-          TarjetaSeccion(
-            titulo: 'Accesorios entregados',
-            subtitulo: 'Se imprime un sticker por cada accesorio',
-            icono: Icons.cable_rounded,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: NuevaOrdenFormulario.accesoriosSugeridos.map((accesorio) {
-                    return FilterChip(
-                      label: Text(accesorio),
-                      selected: datos.accesorios.contains(accesorio),
-                      onSelected: (activo) {
-                        if (activo) {
-                          datos.accesorios.add(accesorio);
-                        } else {
-                          datos.accesorios.remove(accesorio);
-                        }
-                        onCambio();
-                      },
-                    );
-                  }).toList(),
-                ),
-                if (_accesoriosExtra.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _accesoriosExtra.map((accesorio) {
-                      return InputChip(
-                        label: Text(accesorio),
-                        selected: true,
-                        onDeleted: () {
-                          datos.accesorios.remove(accesorio);
-                          onCambio();
-                        },
-                      );
-                    }).toList(),
+            const SizedBox(height: 14),
+            CustomTextField(
+              controller: datos.serie,
+              label: 'N° de serie',
+              hint: 'Opcional',
+              textCapitalization: TextCapitalization.characters,
+              prefixIcon: Icons.qr_code_2_rounded,
+            ),
+            const SizedBox(height: 14),
+            CustomTextField(
+              controller: datos.desperfecto,
+              label: 'Falla reportada por el cliente *',
+              hint: 'Describe con las palabras del cliente...',
+              textCapitalization: TextCapitalization.sentences,
+              maxLines: 3,
+              onChanged: (_) => onCambio(),
+              validator: (valor) => (valor == null || valor.trim().isEmpty)
+                  ? 'Describe la falla que reporta el cliente'
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            BloquePlegable(
+              titulo: 'PIN y observaciones',
+              icono: Icons.lock_outline_rounded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CustomTextField(
+                    controller: datos.contrasena,
+                    label: 'PIN o contraseña del equipo',
+                    hint: 'Necesaria para poder probarlo',
+                    prefixIcon: Icons.password_rounded,
+                  ),
+                  const SizedBox(height: 14),
+                  CustomTextField(
+                    controller: datos.descripcion,
+                    label: 'Observaciones de recepción',
+                    hint: 'Ej. Carcasa rayada, falta una tecla...',
+                    textCapitalization: TextCapitalization.sentences,
+                    maxLines: 3,
                   ),
                 ],
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: CustomTextField(
-                        controller: datos.accesorioPersonalizado,
-                        label: 'Otro accesorio',
-                        hint: 'Ej. Funda de cuero, cable HDMI...',
-                        prefixIcon: Icons.add_box_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 52,
-                      child: OutlinedButton(
-                        onPressed: _agregarAccesorioPersonalizado,
-                        child: const Text('Agregar'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
 
-  /// Accesorios escritos a mano, que no aparecen en la lista de sugeridos.
-  List<String> get _accesoriosExtra => datos.accesorios
-      .where((a) => !NuevaOrdenFormulario.accesoriosSugeridos.contains(a))
-      .toList();
+/// Recuadro con ícono para elegir el tipo de equipo.
+class _RecuadroTipo extends StatelessWidget {
+  final IconData icono;
+  final String etiqueta;
+  final bool seleccionado;
+  final VoidCallback onTap;
+
+  const _RecuadroTipo({
+    required this.icono,
+    required this.etiqueta,
+    required this.seleccionado,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final azul = AppColors.primarioOf(context);
+    final color = seleccionado ? azul : AppColors.textoSecundarioOf(context);
+
+    return AnimatedContainer(
+      duration: AppTheme.duracionCorta,
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: seleccionado ? AppColors.primarioContenedorOf(context) : AppColors.fondoTarjetaOf(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: seleccionado ? azul : AppColors.fondoBordeOf(context),
+          width: seleccionado ? 1.5 : 1,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+            child: Column(
+              children: [
+                AnimatedScale(
+                  scale: seleccionado ? 1.1 : 1,
+                  duration: AppTheme.duracionCorta,
+                  child: Icon(icono, size: 24, color: color),
+                ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    etiqueta,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: seleccionado ? FontWeight.w600 : FontWeight.w500,
+                      color: seleccionado ? azul : AppColors.textoCuerpoOf(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

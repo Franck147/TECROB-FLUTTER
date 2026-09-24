@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/services/pdf_invoice_service.dart';
 import '../../../core/services/sticker_label_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../data/models/cliente_model.dart';
+import '../../../data/models/equipo_model.dart';
+import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/create_tecnico_dialog.dart';
-import '../auth/login_screen.dart';
+import '../../widgets/ui_kit.dart';
 
+/// Ajustes del taller: impresión de prueba y, para el administrador, el
+/// equipo de técnicos. La cuenta y la apariencia viven en la pestaña "Más".
 class ConfiguracionScreen extends ConsumerStatefulWidget {
   const ConfiguracionScreen({super.key});
 
@@ -19,7 +26,7 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _cargarTecnicosSiEsAdmin();
+      if (mounted) _cargarTecnicosSiEsAdmin();
     });
   }
 
@@ -30,68 +37,46 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
     }
   }
 
-  void _confirmarCerrarSesion() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.fondoTarjetaOf(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.fondoBordeOf(context)),
+  /// Orden ficticia para las pruebas de impresión.
+  OrdenModel get _ordenDePrueba => OrdenModel(
+        id: 0,
+        numeroOrden: 'ORD-PRUEBA',
+        estado: 'pendiente',
+        createdAt: DateTime.now().toIso8601String(),
+        cliente: ClienteModel(id: 0, nombre: 'Cliente', apellido: 'de Prueba', telefono: '999888777'),
+        equipo: EquipoModel(
+          id: 0,
+          tipo: 'laptop',
+          marca: 'Dell',
+          modelo: 'Inspiron 15',
+          numeroSerie: 'TEST-001',
+          desperfecto: 'Impresión de prueba del ticket de 80 mm.',
+          accesorios: 'Cargador, Funda',
         ),
-        title: const Text('Cerrar Sesión'),
-        content: const Text('¿Estás seguro de que deseas cerrar sesión en TecrobSys?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancelar', style: TextStyle(color: AppColors.textoSecundarioOf(context))),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await ref.read(authProvider.notifier).logout();
-              if (mounted) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-                );
-              }
-            },
-            child: const Text('Cerrar Sesión'),
-          ),
-        ],
-      ),
-    );
-  }
+      );
 
-  void _probarImpresionStickerPrueba() async {
-    final itemPrueba = StickerItem(
-      titulo: '🏷️ STICKER DE PRUEBA',
-      subtitulo: 'Laptop Dell Inspiron 15 (S/N: TEST-001)',
-      ordenCodigo: '#OT-TEST',
-      clienteNombre: 'CLIENTE DE PRUEBA',
-      clienteTelefono: '999-888-777',
-      fecha: '26/08/2026 15:30',
-      esPrincipal: true,
-    );
-
+  Future<void> _probarSticker() async {
     try {
+      final items = StickerLabelService.generarListaStickers(_ordenDePrueba);
       await StickerLabelService.imprimirStickers(
-        items: [itemPrueba],
-        tituloTrabajo: 'Test_Sticker_TecrobSys',
+        items: items.take(2).toList(),
+        tituloTrabajo: 'Stickers_de_prueba_TecrobSys',
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error en impresión de prueba: $e'), backgroundColor: AppColors.error),
-        );
-      }
+      if (mounted) mostrarAviso(context, 'Error en la impresión de prueba: $e', esError: true);
+    }
+  }
+
+  Future<void> _probarTicket() async {
+    try {
+      await PdfInvoiceService.imprimirTicket(_ordenDePrueba);
+    } catch (e) {
+      if (mounted) mostrarAviso(context, 'Error en la impresión de prueba: $e', esError: true);
     }
   }
 
   void _abrirDialogoNuevoTecnico() {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => CreateTecnicoDialog(
         onSave: ({
@@ -108,251 +93,135 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
                 password: password,
                 rol: rol,
               );
-          if (ok && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Técnico creado con éxito'),
-                backgroundColor: AppColors.tertiary,
-              ),
-            );
-          }
+          if (!mounted) return;
+          mostrarAviso(
+            context,
+            ok
+                ? 'Técnico creado con éxito'
+                : (ref.read(configuracionProvider).errorMessage ?? 'No se pudo crear el técnico'),
+            esExito: ok,
+            esError: !ok,
+          );
         },
       ),
     );
   }
 
-  void _confirmarDesactivarTecnico(int tecnicoId, String nombreTecnico) {
-    final auth = ref.read(authProvider);
-    final miId = auth.tecnico?.id;
-
+  Future<void> _confirmarDesactivarTecnico(int tecnicoId, String nombreTecnico) async {
+    final miId = ref.read(authProvider).tecnico?.id;
     if (miId == tecnicoId) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No puedes desactivar tu propia cuenta actual.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      mostrarAviso(context, 'No puedes desactivar tu propia cuenta.', esError: true);
       return;
     }
 
-    showDialog(
+    final confirmado = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.fondoTarjetaOf(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.fondoBordeOf(context)),
-        ),
-        title: const Text('Desactivar Técnico'),
-        content: Text('¿Deseas dar de baja a "$nombreTecnico"? Ya no podrá acceder al sistema.'),
+        title: const Text('Desactivar técnico'),
+        content: Text('¿Dar de baja a "$nombreTecnico"? Ya no podrá ingresar al sistema.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancelar', style: TextStyle(color: AppColors.textoSecundarioOf(context))),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Cancelar', style: TextStyle(color: AppColors.textoSecundarioOf(ctx))),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await ref.read(configuracionProvider.notifier).desactivarTecnico(tecnicoId);
-            },
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.errorOf(ctx)),
+            onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Desactivar'),
           ),
         ],
       ),
     );
+
+    if (confirmado != true) return;
+    await ref.read(configuracionProvider.notifier).desactivarTecnico(tecnicoId);
   }
 
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final configState = ref.watch(configuracionProvider);
-    final themeMode = ref.watch(themeModeProvider);
-    final isDark = AppColors.isDark(context);
-
-    final tecnico = authState.tecnico;
-    final esAdmin = tecnico?.esAdmin ?? false;
+    final esAdmin = authState.tecnico?.esAdmin ?? false;
 
     return Scaffold(
       backgroundColor: AppColors.fondoPrincipalOf(context),
-      appBar: AppBar(
-        backgroundColor: AppColors.fondoPrincipalOf(context),
-        title: const Text('Perfil y Configuración'),
+      appBar: const BarraApp(
+        titulo: 'Ajustes del taller',
+        subtitulo: 'Impresión y equipo de trabajo',
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── Tarjeta de Perfil de Usuario ──
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.fondoTarjetaOf(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.fondoBordeOf(context), width: 1.1),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(AppTheme.margen, 8, AppTheme.margen, 40),
+        children: [
+          EntradaAnimada(
+            child: TarjetaApp(
               child: Column(
-                children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [AppColors.primario, AppColors.primarioOscuro],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primario.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        tecnico?.inicial ?? '?',
-                        style: const TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    tecnico?.nombreCompleto ?? 'Usuario',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textoPrincipalOf(context),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    tecnico?.email ?? '',
-                    style: TextStyle(fontSize: 13, color: AppColors.textoSecundarioOf(context)),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: esAdmin
-                          ? AppColors.primarioContenedorOf(context)
-                          : AppColors.fondoSuperficieOf(context),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: esAdmin ? AppColors.primarioClaro : AppColors.fondoBordeOf(context),
-                      ),
-                    ),
-                    child: Text(
-                      esAdmin ? 'ADMINISTRADOR' : 'TÉCNICO',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: esAdmin ? AppColors.primario : AppColors.textoSecundarioOf(context),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.logout_rounded, color: AppColors.error, size: 18),
-                    label: const Text('Cerrar Sesión', style: TextStyle(color: AppColors.error)),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppColors.error, width: 1),
-                      minimumSize: const Size.fromHeight(40),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: _confirmarCerrarSesion,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // ── Sección Apariencia & Tema (Modo Claro / Modo Oscuro) ──
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.fondoTarjetaOf(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.fondoBordeOf(context), width: 1.1),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        themeMode == ThemeMode.dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                        color: AppColors.primario,
-                        size: 18,
+                      IconoCuadro(
+                        icono: Icons.print_outlined,
+                        color: AppColors.exitoOf(context),
+                        fondo: AppColors.exitoOf(context).withValues(alpha: 0.12),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'APARIENCIA & TEMA VISUAL',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                          color: AppColors.textoPrincipalOf(context),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Impresora térmica',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textoPrincipalOf(context),
+                              ),
+                            ),
+                            Text(
+                              'Stickers de 50 × 30 mm y ticket de 80 mm con QR',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textoSecundarioOf(context),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Text(
-                    'Selecciona el modo de visualización preferido para la interfaz.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textoSecundarioOf(context)),
+                    'La impresora se elige en el diálogo de impresión del sistema. '
+                    'En Android, las térmicas Bluetooth funcionan a través de su '
+                    'servicio de impresión (por ejemplo, RawBT).',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: AppColors.textoCuerpoOf(context),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
-                        child: _buildThemeOption(
-                          context: context,
-                          label: 'Modo Oscuro',
-                          icon: Icons.dark_mode_rounded,
-                          isSelected: themeMode == ThemeMode.dark,
-                          onTap: () => ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark),
+                        child: BotonApp(
+                          texto: 'Sticker de prueba',
+                          icono: Icons.qr_code_2_rounded,
+                          tipo: TipoBoton.contorno,
+                          alto: 46,
+                          tamanoTexto: 13.5,
+                          onPressed: _probarSticker,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: _buildThemeOption(
-                          context: context,
-                          label: 'Modo Claro',
-                          icon: Icons.light_mode_rounded,
-                          isSelected: themeMode == ThemeMode.light,
-                          onTap: () => ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.light),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildThemeOption(
-                          context: context,
-                          label: 'Sistema',
-                          icon: Icons.brightness_auto_rounded,
-                          isSelected: themeMode == ThemeMode.system,
-                          onTap: () => ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.system),
+                        child: BotonApp(
+                          texto: 'Ticket de prueba',
+                          icono: Icons.receipt_long_outlined,
+                          tipo: TipoBoton.tonal,
+                          alto: 46,
+                          tamanoTexto: 13.5,
+                          onPressed: _probarTicket,
                         ),
                       ),
                     ],
@@ -360,211 +229,89 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-
-            // ── Sección Impresora Térmica / Bluetooth ──
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.fondoTarjetaOf(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.fondoBordeOf(context), width: 1.1),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.bluetooth_audio_rounded, color: AppColors.primario, size: 18),
-                      const SizedBox(width: 8),
-                      Text(
-                        'IMPRESORA TÉRMICA & BLUETOOTH',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                          color: AppColors.textoPrincipalOf(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Formato estándar de stickers adhesivos: 50mm x 30mm y rollo térmico 58mm / 80mm con Código QR de orden.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textoSecundarioOf(context)),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _probarImpresionStickerPrueba,
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppColors.primario.withValues(alpha: 0.4)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.print_rounded, size: 18, color: AppColors.primario),
-                      label: const Text(
-                        'Imprimir Etiqueta / Sticker de Prueba',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // ── Sección Exclusiva Admin: Gestión de Técnicos ──
-            if (esAdmin) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'GESTIÓN DE TÉCNICOS',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.0,
-                      color: AppColors.textoSecundarioOf(context),
-                    ),
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-                    label: const Text('Nuevo Técnico'),
-                    onPressed: _abrirDialogoNuevoTecnico,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (configState.isLoading && configState.tecnicos.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(color: AppColors.primario),
-                  ),
-                )
-              else if (configState.tecnicos.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: Text('No hay técnicos adicionales registrados')),
-                  ),
-                )
-              else
-                ...configState.tecnicos.map((tec) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.fondoTarjetaOf(context),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.fondoBordeOf(context)),
-                    ),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: tec.esAdmin
-                            ? AppColors.primarioContenedorOf(context)
-                            : AppColors.fondoSuperficieOf(context),
-                        child: Text(
-                          tec.inicial,
-                          style: TextStyle(
-                            color: tec.esAdmin ? AppColors.primario : AppColors.textoPrincipalOf(context),
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      title: Text(
-                        tec.nombreCompleto,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        '${tec.email} • ${tec.esAdmin ? "Administrador" : "Técnico"}',
-                        style: TextStyle(fontSize: 12, color: AppColors.textoSecundarioOf(context)),
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 20),
-                        tooltip: 'Desactivar',
-                        onPressed: () => _confirmarDesactivarTecnico(tec.id, tec.nombreCompleto),
-                      ),
-                    ),
-                  );
-                }),
-              const SizedBox(height: 16),
-            ],
-
-            // ── Info de Versión y Empresa ──
-            Center(
-              child: Column(
-                children: [
-                  Text(
-                    AppConstants.empresaRazonSocial,
-                    style: TextStyle(fontSize: 11, color: AppColors.textoMutedOf(context)),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'TecrobSys Flutter v1.0.0 • Sistema de Gestión Técnica',
-                    style: TextStyle(fontSize: 10, color: AppColors.textoMutedOf(context)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildThemeOption({
-    required BuildContext context,
-    required String label,
-    required IconData icon,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    final isDark = AppColors.isDark(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.primario.withValues(alpha: isDark ? 0.15 : 0.1)
-              : AppColors.fondoSuperficieOf(context),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppColors.primario : AppColors.fondoBordeOf(context),
-            width: isSelected ? 1.5 : 1.0,
           ),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isSelected ? AppColors.primario : AppColors.textoSecundarioOf(context),
+          if (esAdmin) ...[
+            const SizedBox(height: 24),
+            EncabezadoSeccion(
+              titulo: 'Técnicos',
+              accion: '+ Nuevo técnico',
+              onAccion: _abrirDialogoNuevoTecnico,
             ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected ? AppColors.primario : AppColors.textoPrincipalOf(context),
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            const SizedBox(height: 12),
+            if (configState.isLoading && configState.tecnicos.isEmpty)
+              const ListaEsqueleto(cantidad: 2, padding: EdgeInsets.zero)
+            else if (configState.tecnicos.isEmpty)
+              const TarjetaApp(
+                child: EstadoVacio(
+                  icono: Icons.engineering_outlined,
+                  titulo: 'Sin técnicos adicionales',
+                  mensaje: 'Agrega a tu equipo con "Nuevo técnico".',
+                ),
+              )
+            else
+              for (var i = 0; i < configState.tecnicos.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: EntradaAnimada(
+                    indice: i + 1,
+                    child: TarjetaApp(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                      child: Row(
+                        children: [
+                          AvatarIniciales(
+                            nombre: configState.tecnicos[i].nombreCompleto,
+                            fondo: configState.tecnicos[i].esAdmin
+                                ? AppColors.primarioOf(context)
+                                : AppColors.primarioContenedorOf(context),
+                            colorTexto: configState.tecnicos[i].esAdmin
+                                ? Colors.white
+                                : AppColors.primarioOf(context),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  configState.tecnicos[i].nombreCompleto,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textoPrincipalOf(context),
+                                  ),
+                                ),
+                                Text(
+                                  '${configState.tecnicos[i].email} · '
+                                  '${configState.tecnicos[i].esAdmin ? 'Administrador' : 'Técnico'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textoSecundarioOf(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Desactivar',
+                            icon: Icon(
+                              Icons.person_remove_outlined,
+                              color: AppColors.errorOf(context),
+                              size: 21,
+                            ),
+                            onPressed: () => _confirmarDesactivarTecnico(
+                              configState.tecnicos[i].id,
+                              configState.tecnicos[i].nombreCompleto,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
           ],
-        ),
+        ],
       ),
     );
   }

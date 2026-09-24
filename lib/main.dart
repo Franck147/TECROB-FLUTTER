@@ -64,13 +64,34 @@ class TecrobSysApp extends ConsumerWidget {
               backgroundColor: themeMode == ThemeMode.dark
                   ? AppColors.darkFondoPrincipal
                   : AppColors.lightFondoPrincipal,
-              body: const Center(
+              body: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    CircularProgressIndicator(color: AppColors.primario),
-                    SizedBox(height: 16),
-                    Text(
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: AppColors.primario,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primario.withValues(alpha: 0.3),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.build_rounded, color: Colors.white, size: 30),
+                    ),
+                    const SizedBox(height: 24),
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.primario),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
                       'Cargando TecrobSys...',
                       style: TextStyle(fontSize: 13),
                     ),

@@ -1,39 +1,44 @@
 import 'package:flutter/material.dart';
 
-/// Paleta corporativa de TecrobSys.
+/// Paleta de TecrobSys, alineada con el diseño de Figma.
 ///
-/// El azul es el color de marca y de acción principal. El verde marca
-/// entradas y confirmaciones, el rojo salidas y cancelaciones, y el ámbar
-/// los avisos. Cada rol tiene una variante para tema claro y otra para
-/// tema oscuro; usa los helpers `...Of(context)` del final del archivo
+/// El azul es el color de marca y de acción principal. Los colores vivos se
+/// reservan para comunicar el estado de una orden; el resto de la interfaz
+/// usa blancos, grises y el azul. Cada rol tiene su variante para tema claro
+/// y para tema oscuro; usa los helpers `...Of(context)` del final del archivo
 /// cuando el color deba adaptarse al tema activo.
 class AppColors {
-  // ── Marca Corporativa ──
-  static const Color primario = Color(0xFF1B6DF3);
-  static const Color primarioOscuro = Color(0xFF1552C4);
-  static const Color primarioClaro = Color(0xFF5B9BFF);
-  static const Color primarioContenedor = Color(0xFF12233F);
-  static const Color primarioContenedorClaro = Color(0xFFE8F0FE);
+  // ── Marca ──
+  static const Color primario = Color(0xFF1F4FD8);
+  static const Color primarioOscuro = Color(0xFF0F2A6B);
+  static const Color primarioClaro = Color(0xFF7C9CF5);
+  static const Color primarioContenedor = Color(0xFF16254D);
+  static const Color primarioContenedorClaro = Color(0xFFE8EEFD);
 
-  /// Azul legible sobre superficies oscuras (contraste insuficiente del
-  /// primario sobre negro).
-  static const Color primarioSobreOscuro = Color(0xFF4D8DFF);
+  /// Azul legible sobre superficies oscuras (el primario pierde contraste
+  /// sobre negro).
+  static const Color primarioSobreOscuro = Color(0xFF7C9CF5);
+
+  /// Fondo de los chips de filtro activos: casi negro en claro, blanco en
+  /// oscuro.
+  static const Color chipActivoClaro = Color(0xFF0F172A);
+  static const Color chipActivoOscuro = Color(0xFFE6E9EF);
 
   // ── Material 3 Roles (Tema Oscuro) ──
   static const Color primary = primarioSobreOscuro;
-  static const Color onPrimary = Color(0xFF05224F);
+  static const Color onPrimary = Color(0xFF0A1A47);
   static const Color primaryContainer = primarioContenedor;
-  static const Color onPrimaryContainer = Color(0xFFBBD4FF);
+  static const Color onPrimaryContainer = Color(0xFFC7D5FB);
 
   static const Color secondaryOscuro = Color(0xFFFBBF24);
   static const Color onSecondary = Color(0xFF2A1E05);
   static const Color secondaryContainer = Color(0xFF2E2410);
   static const Color onSecondaryContainer = Color(0xFFFCD34D);
 
-  static const Color tertiaryOscuro = Color(0xFF3DD68C);
+  static const Color tertiaryOscuro = Color(0xFF34D399);
   static const Color onTertiary = Color(0xFF06251A);
-  static const Color tertiaryContainer = Color(0xFF10281F);
-  static const Color onTertiaryContainer = Color(0xFF9DF0C4);
+  static const Color tertiaryContainer = Color(0xFF0D2A22);
+  static const Color onTertiaryContainer = Color(0xFFA7F3D0);
 
   static const Color errorOscuro = Color(0xFFFF6B6B);
   static const Color onError = Color(0xFF3A0A0A);
@@ -45,8 +50,8 @@ class AppColors {
   // usar el código de las pantallas cuando no tiene un `BuildContext` a mano
   // para decidir según el tema.
   static const Color aviso = Color(0xFFD97706);
-  static const Color exito = Color(0xFF16A34A);
-  static const Color peligro = Color(0xFFE5484D);
+  static const Color exito = Color(0xFF059669);
+  static const Color peligro = Color(0xFFEF4444);
 
   static const Color secondary = aviso;
   static const Color tertiary = exito;
@@ -56,17 +61,17 @@ class AppColors {
   static const Color primaryClaro = primario;
   static const Color onPrimaryClaro = Colors.white;
   static const Color primaryContainerClaro = primarioContenedorClaro;
-  static const Color onPrimaryContainerClaro = Color(0xFF0B3C91);
+  static const Color onPrimaryContainerClaro = primarioOscuro;
 
   static const Color secondaryClaro = Color(0xFFF59E0B);
   static const Color onSecondaryClaro = Colors.white;
   static const Color secondaryContainerClaro = Color(0xFFFEF3C7);
   static const Color onSecondaryContainerClaro = Color(0xFF92400E);
 
-  static const Color tertiaryClaro = Color(0xFF16A34A);
+  static const Color tertiaryClaro = Color(0xFF059669);
   static const Color onTertiaryClaro = Colors.white;
-  static const Color tertiaryContainerClaro = Color(0xFFDCFCE7);
-  static const Color onTertiaryContainerClaro = Color(0xFF14532D);
+  static const Color tertiaryContainerClaro = Color(0xFFD1FAE5);
+  static const Color onTertiaryContainerClaro = Color(0xFF065F46);
 
   static const Color errorClaro = Color(0xFFDC2626);
   static const Color onErrorClaro = Colors.white;
@@ -77,19 +82,25 @@ class AppColors {
   static const Color darkFondoPrincipal = Color(0xFF0E1117);
   static const Color darkFondoTarjeta = Color(0xFF151A22);
   static const Color darkFondoSuperficie = Color(0xFF1B212B);
+  static const Color darkFondoCampo = Color(0xFF1B212B);
   static const Color darkFondoBorde = Color(0xFF262E3A);
+  static const Color darkBordeSuave = Color(0xFF1E2530);
   static const Color darkTextoPrincipal = Color(0xFFE6E9EF);
+  static const Color darkTextoCuerpo = Color(0xFFC3CAD6);
   static const Color darkTextoSecundario = Color(0xFF94A0B4);
   static const Color darkTextoMuted = Color(0xFF64708A);
 
   // ── Paleta Modo Claro (Light) ──
-  static const Color lightFondoPrincipal = Color(0xFFF6F7F9);
+  static const Color lightFondoPrincipal = Color(0xFFF5F7FB);
   static const Color lightFondoTarjeta = Color(0xFFFFFFFF);
-  static const Color lightFondoSuperficie = Color(0xFFF1F3F7);
-  static const Color lightFondoBorde = Color(0xFFE4E7EC);
-  static const Color lightTextoPrincipal = Color(0xFF101828);
-  static const Color lightTextoSecundario = Color(0xFF667085);
-  static const Color lightTextoMuted = Color(0xFF98A2B3);
+  static const Color lightFondoSuperficie = Color(0xFFF1F5F9);
+  static const Color lightFondoCampo = Color(0xFFF8FAFC);
+  static const Color lightFondoBorde = Color(0xFFE2E8F0);
+  static const Color lightBordeSuave = Color(0xFFEEF2F7);
+  static const Color lightTextoPrincipal = Color(0xFF0F172A);
+  static const Color lightTextoCuerpo = Color(0xFF334155);
+  static const Color lightTextoSecundario = Color(0xFF64748B);
+  static const Color lightTextoMuted = Color(0xFF94A3B8);
 
   // ── Compatibilidad por Defecto (tema oscuro) ──
   static const Color fondoPrincipal = darkFondoPrincipal;
@@ -99,58 +110,99 @@ class AppColors {
   static const Color fondoSuperficie = darkFondoSuperficie;
   static const Color onSurfaceVariant = darkTextoSecundario;
   static const Color fondoBorde = darkFondoBorde;
-  static const Color outlineVariant = Color(0xFF1E2530);
-  static const Color outlineVariantClaro = Color(0xFFEDEFF3);
+  static const Color outlineVariant = darkBordeSuave;
+  static const Color outlineVariantClaro = lightBordeSuave;
 
   static const Color textoPrincipal = darkTextoPrincipal;
   static const Color textoSecundario = darkTextoSecundario;
   static const Color textoMuted = darkTextoMuted;
 
   // ── Estados de Órdenes (Modo Oscuro) ──
-  static const Color estadoPendienteFondo = Color(0xFF2E2410);
-  static const Color estadoPendienteTexto = Color(0xFFFBBF24);
+  static const Color estadoPendienteFondo = Color(0xFF0E2A33);
+  static const Color estadoPendienteTexto = Color(0xFF67E8F9);
+  static const Color estadoPendientePunto = Color(0xFF22D3EE);
 
-  static const Color estadoDiagnosticoFondo = Color(0xFF241E3A);
-  static const Color estadoDiagnosticoTexto = Color(0xFFA78BFA);
+  static const Color estadoDiagnosticoFondo = Color(0xFF172554);
+  static const Color estadoDiagnosticoTexto = Color(0xFF93C5FD);
+  static const Color estadoDiagnosticoPunto = Color(0xFF3B82F6);
 
-  static const Color estadoProgresoFondo = primarioContenedor;
-  static const Color estadoProgresoTexto = primarioSobreOscuro;
+  static const Color estadoProgresoFondo = Color(0xFF2A1F4A);
+  static const Color estadoProgresoTexto = Color(0xFFC4B5FD);
+  static const Color estadoProgresoPunto = Color(0xFF8B5CF6);
 
-  static const Color estadoListoFondo = Color(0xFF10281F);
-  static const Color estadoListoTexto = Color(0xFF3DD68C);
+  static const Color estadoListoFondo = Color(0xFF0D2A22);
+  static const Color estadoListoTexto = Color(0xFF6EE7B7);
+  static const Color estadoListoPunto = Color(0xFF10B981);
 
   static const Color estadoEntregadoFondo = Color(0xFF1E2530);
   static const Color estadoEntregadoTexto = Color(0xFF94A0B4);
+  static const Color estadoEntregadoPunto = Color(0xFF64748B);
 
   static const Color estadoCanceladoFondo = Color(0xFF3A1414);
-  static const Color estadoCanceladoTexto = Color(0xFFFF6B6B);
+  static const Color estadoCanceladoTexto = Color(0xFFFCA5A5);
+  static const Color estadoCanceladoPunto = Color(0xFFEF4444);
 
   static const Color estadoDesconocidoFondo = Color(0xFF1E2530);
   static const Color estadoDesconocidoTexto = Color(0xFF64708A);
 
   // ── Estados de Órdenes (Modo Claro) ──
-  static const Color estadoPendienteFondoClaro = Color(0xFFFEF3C7);
-  static const Color estadoPendienteTextoClaro = Color(0xFFB45309);
+  static const Color estadoPendienteFondoClaro = Color(0xFFCFFAFE);
+  static const Color estadoPendienteTextoClaro = Color(0xFF0E7490);
+  static const Color estadoPendientePuntoClaro = Color(0xFF06B6D4);
 
-  static const Color estadoDiagnosticoFondoClaro = Color(0xFFEDE9FE);
-  static const Color estadoDiagnosticoTextoClaro = Color(0xFF6D28D9);
+  static const Color estadoDiagnosticoFondoClaro = Color(0xFFDBEAFE);
+  static const Color estadoDiagnosticoTextoClaro = Color(0xFF1D4ED8);
+  static const Color estadoDiagnosticoPuntoClaro = Color(0xFF3B82F6);
 
-  static const Color estadoProgresoFondoClaro = primarioContenedorClaro;
-  static const Color estadoProgresoTextoClaro = Color(0xFF0B3C91);
+  static const Color estadoProgresoFondoClaro = Color(0xFFEDE9FE);
+  static const Color estadoProgresoTextoClaro = Color(0xFF6D28D9);
+  static const Color estadoProgresoPuntoClaro = Color(0xFF8B5CF6);
 
-  static const Color estadoListoFondoClaro = Color(0xFFDCFCE7);
-  static const Color estadoListoTextoClaro = Color(0xFF15803D);
+  static const Color estadoListoFondoClaro = Color(0xFFD1FAE5);
+  static const Color estadoListoTextoClaro = Color(0xFF047857);
+  static const Color estadoListoPuntoClaro = Color(0xFF10B981);
 
-  static const Color estadoEntregadoFondoClaro = Color(0xFFF1F3F7);
-  static const Color estadoEntregadoTextoClaro = Color(0xFF475467);
+  static const Color estadoEntregadoFondoClaro = Color(0xFFF1F5F9);
+  static const Color estadoEntregadoTextoClaro = Color(0xFF475569);
+  static const Color estadoEntregadoPuntoClaro = Color(0xFF94A3B8);
 
   static const Color estadoCanceladoFondoClaro = Color(0xFFFEE2E2);
-  static const Color estadoCanceladoTextoClaro = Color(0xFF991B1B);
+  static const Color estadoCanceladoTextoClaro = Color(0xFFB91C1C);
+  static const Color estadoCanceladoPuntoClaro = Color(0xFFEF4444);
 
   // ── Especiales ──
   static const Color verdeWhatsapp = Color(0xFF25D366);
+  static const Color verdeWhatsappTexto = Color(0xFF16A34A);
   static const Color verdeWhatsappFondo = Color(0xFF10281F);
-  static const Color verdeWhatsappFondoClaro = Color(0xFFE7F9EE);
+  static const Color verdeWhatsappFondoClaro = Color(0xFFDCFCE7);
+
+  /// Velo detrás de las acciones del botón flotante.
+  static const Color velo = Color(0xFF0F172A);
+
+  // ── Sombras ──
+
+  /// Sombra suave de las tarjetas.
+  static List<BoxShadow> sombraTarjeta(BuildContext context) {
+    if (isDark(context)) return const [];
+    return const [
+      BoxShadow(
+        color: Color(0x0F0F172A),
+        blurRadius: 12,
+        offset: Offset(0, 2),
+      ),
+    ];
+  }
+
+  /// Sombra azul del botón principal y del botón flotante.
+  static List<BoxShadow> sombraPrimaria(BuildContext context, {double intensidad = 1}) {
+    return [
+      BoxShadow(
+        color: primarioOf(context).withValues(alpha: (isDark(context) ? 0.25 : 0.32) * intensidad),
+        blurRadius: 20,
+        offset: const Offset(0, 8),
+      ),
+    ];
+  }
 
   // ── Helpers Dinámicos por Contexto ──
   static bool isDark(BuildContext context) {
@@ -169,12 +221,26 @@ class AppColors {
     return isDark(context) ? darkFondoSuperficie : lightFondoSuperficie;
   }
 
+  static Color fondoCampoOf(BuildContext context) {
+    return isDark(context) ? darkFondoCampo : lightFondoCampo;
+  }
+
   static Color fondoBordeOf(BuildContext context) {
     return isDark(context) ? darkFondoBorde : lightFondoBorde;
   }
 
+  /// Borde casi invisible de tarjetas y separadores.
+  static Color bordeSuaveOf(BuildContext context) {
+    return isDark(context) ? darkBordeSuave : lightBordeSuave;
+  }
+
   static Color textoPrincipalOf(BuildContext context) {
     return isDark(context) ? darkTextoPrincipal : lightTextoPrincipal;
+  }
+
+  /// Texto de párrafos: un punto más suave que el principal.
+  static Color textoCuerpoOf(BuildContext context) {
+    return isDark(context) ? darkTextoCuerpo : lightTextoCuerpo;
   }
 
   static Color textoSecundarioOf(BuildContext context) {
@@ -194,6 +260,19 @@ class AppColors {
     return isDark(context) ? primarioContenedor : primarioContenedorClaro;
   }
 
+  /// Texto oscuro sobre el contenedor tonal azul.
+  static Color primarioSobreContenedorOf(BuildContext context) {
+    return isDark(context) ? onPrimaryContainer : primarioOscuro;
+  }
+
+  static Color chipActivoOf(BuildContext context) {
+    return isDark(context) ? chipActivoOscuro : chipActivoClaro;
+  }
+
+  static Color sobreChipActivoOf(BuildContext context) {
+    return isDark(context) ? darkFondoPrincipal : Colors.white;
+  }
+
   static Color errorOf(BuildContext context) {
     return isDark(context) ? errorOscuro : errorClaro;
   }
@@ -208,5 +287,9 @@ class AppColors {
 
   static Color verdeWhatsappFondoOf(BuildContext context) {
     return isDark(context) ? verdeWhatsappFondo : verdeWhatsappFondoClaro;
+  }
+
+  static Color verdeWhatsappTextoOf(BuildContext context) {
+    return isDark(context) ? tertiaryOscuro : verdeWhatsappTexto;
   }
 }

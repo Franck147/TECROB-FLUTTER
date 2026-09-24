@@ -1,13 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
-import '../../widgets/animated_logo.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../widgets/ui_kit.dart';
 import '../main/main_layout_screen.dart';
 
+/// Pantalla de acceso, como en el diseño: marca, selector de rol, correo,
+/// contraseña y el botón "Ingresar".
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -17,15 +23,22 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with TickerProviderStateMixin {
+  static const List<String> _roles = ['Administrador', 'Técnico'];
+  static const int _indiceAdministrador = 0;
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 
-  /// Cascada de aparición de logo, subtítulo, tarjeta y pie.
+  /// Técnico por defecto: es la cuenta más común y un administrador también
+  /// puede entrar por ahí.
+  int _rol = 1;
+
+  /// Cascada de aparición de la marca, el selector, los campos y el botón.
   late final AnimationController _entrada;
 
-  /// Sacudida de la tarjeta cuando las credenciales fallan.
+  /// Sacudida de los campos cuando las credenciales fallan.
   late final AnimationController _sacudida;
 
   /// Se activa entre la autenticación correcta y la navegación, para dar
@@ -37,7 +50,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     super.initState();
     _entrada = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1100),
     )..forward();
     _sacudida = AnimationController(
       vsync: this,
@@ -57,6 +70,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Future<void> _intentarLogin() async {
     if (!_formKey.currentState!.validate()) {
       _sacudida.forward(from: 0);
+      HapticFeedback.mediumImpact();
       return;
     }
     FocusScope.of(context).unfocus();
@@ -64,6 +78,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final ok = await ref.read(authProvider.notifier).login(
           _emailController.text,
           _passwordController.text,
+          soloAdministrador: _rol == _indiceAdministrador,
         );
 
     if (!ok || !mounted) return;
@@ -77,10 +92,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
+  void _mostrarAyudaContrasena() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Olvidaste tu contraseña?'),
+        content: const Text(
+          'Pide al administrador del taller que te asigne una contraseña nueva. '
+          'Por seguridad, las cuentas del equipo sólo las gestiona el administrador.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Entendido'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Progreso de un tramo de la cascada, normalizado a 0..1 y suavizado.
   double _tramo(double inicio, double fin) {
-    return Interval(inicio, fin, curve: Curves.easeOutCubic)
-        .transform(_entrada.value);
+    return Interval(inicio, fin, curve: Curves.easeOutCubic).transform(_entrada.value);
   }
 
   /// Envuelve a un hijo en el desvanecido y deslizamiento de su tramo.
@@ -89,7 +122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Opacity(
       opacity: t,
       child: Transform.translate(
-        offset: Offset(0, (1 - t) * 24),
+        offset: Offset(0, (1 - t) * 20),
         child: hijo,
       ),
     );
@@ -98,213 +131,264 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
-    final isDark = AppColors.isDark(context);
+    final bloqueado = authState.isLoading || _exito;
 
-    // Escuchar errores
     ref.listen<AuthState>(authProvider, (previous, next) {
       if (next.errorMessage != null && next.errorMessage!.isNotEmpty) {
         _sacudida.forward(from: 0);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(next.errorMessage!),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        HapticFeedback.mediumImpact();
+        mostrarAviso(context, next.errorMessage!, esError: true);
       }
     });
 
+    final tonal = AppColors.primarioContenedorOf(context);
+
     return Scaffold(
-      backgroundColor: AppColors.fondoPrincipalOf(context),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Form(
-                key: _formKey,
-                child: AnimatedBuilder(
-                  animation: _entrada,
-                  builder: (context, _) => Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Logotipo TECROBSYS
-                      Center(
-                        child: AnimatedLogo(
-                          progreso: _tramo(0.0, 0.62),
-                          tamanoTexto: 34,
-                          mostrarMarca: false,
-                        ),
+      backgroundColor: AppColors.fondoTarjetaOf(context),
+      body: Stack(
+        children: [
+          // Círculos decorativos del diseño.
+          AnimatedBuilder(
+            animation: _entrada,
+            builder: (context, _) {
+              final t = _tramo(0.0, 0.8);
+              return Stack(
+                children: [
+                  Positioned(
+                    top: -150,
+                    right: -140,
+                    child: Transform.scale(
+                      scale: 0.85 + 0.15 * t,
+                      child: Opacity(
+                        opacity: t,
+                        child: _Circulo(tamano: 360, color: tonal),
                       ),
-                      const SizedBox(height: 8),
-
-                      // Subtítulo
-                      _enCascada(
-                        0.34,
-                        0.70,
-                        Text(
-                          'Gestión de Taller Técnico Especializado',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textoSecundarioOf(context),
-                          ),
-                        ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 90,
+                    left: -60,
+                    child: Opacity(
+                      opacity: t,
+                      child: _Circulo(
+                        tamano: 160,
+                        color: tonal.withValues(alpha: 0.55),
                       ),
-                      const SizedBox(height: 32),
-
-                      // Tarjeta de Formulario
-                      _enCascada(
-                        0.46,
-                        0.88,
-                        _TarjetaSacudible(
-                          animacion: _sacudida,
-                          child: Container(
-                            padding: const EdgeInsets.all(22),
-                            decoration: BoxDecoration(
-                              color: AppColors.fondoTarjetaOf(context),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: AppColors.fondoBordeOf(context),
-                                width: 1.1,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black
-                                      .withValues(alpha: isDark ? 0.3 : 0.05),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Form(
+                    key: _formKey,
+                    child: AnimatedBuilder(
+                      animation: _entrada,
+                      builder: (context, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 32),
+                          _enCascada(0.0, 0.55, const _Marca()),
+                          const SizedBox(height: 28),
+                          _enCascada(
+                            0.18,
+                            0.68,
+                            SelectorSegmentado(
+                              opciones: _roles,
+                              seleccionado: _rol,
+                              onCambio: bloqueado ? (_) {} : (i) => setState(() => _rol = i),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Iniciar Sesión',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textoPrincipalOf(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Ingresa con tus credenciales de técnico',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color:
-                                        AppColors.textoSecundarioOf(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-
-                                // Campo Email
-                                _CampoConHalo(
-                                  child: CustomTextField(
-                                    controller: _emailController,
-                                    label: 'Correo Electrónico',
-                                    hint: 'tecnico@ejemplo.com',
-                                    keyboardType: TextInputType.emailAddress,
-                                    prefixIcon: Icons.alternate_email_rounded,
-                                    enabled: !authState.isLoading && !_exito,
-                                    validator: (val) {
-                                      if (val == null || val.trim().isEmpty) {
-                                        return 'Ingresa tu correo electrónico';
-                                      }
-                                      if (!val.contains('@')) {
-                                        return 'Correo inválido';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Campo Contraseña
-                                _CampoConHalo(
-                                  child: CustomTextField(
-                                    controller: _passwordController,
-                                    label: 'Contraseña',
-                                    hint: '••••••••',
-                                    obscureText: _obscurePassword,
-                                    prefixIcon: Icons.lock_outline_rounded,
-                                    enabled: !authState.isLoading && !_exito,
-                                    suffixIcon: IconButton(
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_outlined
-                                            : Icons.visibility_off_outlined,
-                                        color: AppColors.textoSecundarioOf(
-                                            context),
-                                        size: 20,
-                                      ),
-                                      onPressed: () {
-                                        setState(() {
-                                          _obscurePassword = !_obscurePassword;
-                                        });
+                          ),
+                          const SizedBox(height: 28),
+                          _enCascada(
+                            0.3,
+                            0.82,
+                            _Sacudible(
+                              animacion: _sacudida,
+                              child: AutofillGroup(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    CustomTextField(
+                                      controller: _emailController,
+                                      label: 'Correo electrónico',
+                                      hint: 'tecnico@tecrobsys.pe',
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      autofillHints: const [AutofillHints.email],
+                                      prefixIcon: Icons.mail_outline_rounded,
+                                      enabled: !bloqueado,
+                                      validator: (val) {
+                                        if (val == null || val.trim().isEmpty) {
+                                          return 'Ingresa tu correo electrónico';
+                                        }
+                                        if (!val.contains('@')) {
+                                          return 'Correo inválido';
+                                        }
+                                        return null;
                                       },
                                     ),
-                                    validator: (val) {
-                                      if (val == null || val.trim().isEmpty) {
-                                        return 'Ingresa tu contraseña';
-                                      }
-                                      if (val.length < 6) {
-                                        return 'La contraseña debe tener al menos 6 caracteres';
-                                      }
-                                      return null;
-                                    },
-                                  ),
+                                    const SizedBox(height: 16),
+                                    CustomTextField(
+                                      controller: _passwordController,
+                                      label: 'Contraseña',
+                                      hint: '••••••••',
+                                      obscureText: _obscurePassword,
+                                      textInputAction: TextInputAction.done,
+                                      autofillHints: const [AutofillHints.password],
+                                      onFieldSubmitted: (_) => _intentarLogin(),
+                                      prefixIcon: Icons.lock_outline_rounded,
+                                      enabled: !bloqueado,
+                                      suffixIcon: IconButton(
+                                        tooltip: _obscurePassword
+                                            ? 'Mostrar contraseña'
+                                            : 'Ocultar contraseña',
+                                        icon: Icon(
+                                          _obscurePassword
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
+                                          size: 20,
+                                        ),
+                                        onPressed: () {
+                                          setState(() => _obscurePassword = !_obscurePassword);
+                                        },
+                                      ),
+                                      validator: (val) {
+                                        if (val == null || val.trim().isEmpty) {
+                                          return 'Ingresa tu contraseña';
+                                        }
+                                        if (val.length < 6) {
+                                          return 'La contraseña debe tener al menos 6 caracteres';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 24),
-
-                                // Botón de Inicio de Sesión
-                                _BotonIngresar(
-                                  cargando: authState.isLoading,
-                                  exito: _exito,
-                                  onPressed: _intentarLogin,
-                                ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Pie de página
-                      _enCascada(
-                        0.72,
-                        1.0,
-                        Center(
-                          child: Text(
-                            'TecrobSys Flutter v1.0.0',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textoMutedOf(context),
+                          const SizedBox(height: 6),
+                          _enCascada(
+                            0.4,
+                            0.88,
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _mostrarAyudaContrasena,
+                                child: const Text('¿Olvidaste tu contraseña?'),
+                              ),
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 18),
+                          _enCascada(
+                            0.45,
+                            0.95,
+                            _BotonIngresar(
+                              cargando: authState.isLoading,
+                              exito: _exito,
+                              onPressed: _intentarLogin,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          _enCascada(
+                            0.6,
+                            1.0,
+                            Text(
+                              'v1.0 · Soporte técnico TecrobSys',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textoMutedOf(context),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
+/// Logo de la empresa y lema, centrados.
+class _Marca extends StatelessWidget {
+  const _Marca();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // El logo ya lleva el nombre, así que no se repite en texto. Es la
+        // versión sin fondo: la original deja un recuadro blanco sobre los
+        // círculos decorativos y en modo oscuro.
+        Image.asset(
+          AppConstants.logoAsset,
+          height: 92,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'TecrobSys',
+          // Si el asset falta, la pantalla sigue siendo usable.
+          errorBuilder: (_, __, ___) => Text(
+            'TecrobSys',
+            style: TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+              color: AppColors.textoPrincipalOf(context),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Gestiona órdenes, reparaciones y entregas\ndesde un solo lugar.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 15,
+            height: 1.45,
+            color: AppColors.textoSecundarioOf(context),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Circulo extends StatelessWidget {
+  final double tamano;
+  final Color color;
+
+  const _Circulo({required this.tamano, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: tamano,
+      height: tamano,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
 /// Desplaza a su hijo de lado a lado con amplitud decreciente. Señala unas
-/// credenciales rechazadas sin depender sólo del SnackBar.
-class _TarjetaSacudible extends StatelessWidget {
+/// credenciales rechazadas sin depender sólo del aviso.
+class _Sacudible extends StatelessWidget {
   final Animation<double> animacion;
   final Widget child;
 
-  const _TarjetaSacudible({required this.animacion, required this.child});
+  const _Sacudible({required this.animacion, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +396,7 @@ class _TarjetaSacudible extends StatelessWidget {
       animation: animacion,
       builder: (context, hijo) {
         final t = animacion.value;
-        final desplazamiento = math.sin(t * math.pi * 4) * 11 * (1 - t);
+        final desplazamiento = math.sin(t * math.pi * 4) * 10 * (1 - t);
         return Transform.translate(
           offset: Offset(desplazamiento, 0),
           child: hijo,
@@ -323,54 +407,10 @@ class _TarjetaSacudible extends StatelessWidget {
   }
 }
 
-/// Dibuja un halo azul detrás del campo mientras éste tiene el foco.
-///
-/// Envuelve al campo en un [Focus] que no participa del recorrido de
-/// tabulación; sólo observa si el foco cae en alguno de sus descendientes.
-class _CampoConHalo extends StatefulWidget {
-  final Widget child;
-
-  const _CampoConHalo({required this.child});
-
-  @override
-  State<_CampoConHalo> createState() => _CampoConHaloState();
-}
-
-class _CampoConHaloState extends State<_CampoConHalo> {
-  bool _enfocado = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (tieneFoco) {
-        if (tieneFoco != _enfocado) setState(() => _enfocado = tieneFoco);
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primarioOf(context)
-                  .withValues(alpha: _enfocado ? 0.28 : 0.0),
-              blurRadius: _enfocado ? 18 : 0,
-              spreadRadius: _enfocado ? 1 : 0,
-            ),
-          ],
-        ),
-        child: widget.child,
-      ),
-    );
-  }
-}
-
 /// Botón principal con tres estados: reposo, cargando y éxito.
 ///
-/// Al autenticar correctamente cambia de color y muestra una palomita antes de
-/// que la pantalla navegue, para que el salto no se sienta abrupto.
+/// Al autenticar correctamente se vuelve verde y muestra una palomita antes
+/// de que la pantalla navegue, para que el salto no se sienta abrupto.
 class _BotonIngresar extends StatelessWidget {
   final bool cargando;
   final bool exito;
@@ -384,63 +424,67 @@ class _BotonIngresar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorTexto = AppColors.isDark(context) && !exito ? AppColors.onPrimary : Colors.white;
+
     final Widget contenido;
     if (exito) {
-      contenido = const Icon(
+      contenido = Icon(
         Icons.check_rounded,
-        key: ValueKey('exito'),
-        color: Colors.white,
+        key: const ValueKey('exito'),
+        color: colorTexto,
         size: 26,
       );
     } else if (cargando) {
-      contenido = const SizedBox(
-        key: ValueKey('cargando'),
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(
-          color: Colors.white,
-          strokeWidth: 2,
-        ),
+      contenido = SizedBox(
+        key: const ValueKey('cargando'),
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(color: colorTexto, strokeWidth: 2.2),
       );
     } else {
-      contenido = const Text(
-        'INGRESAR AL SISTEMA',
-        key: ValueKey('reposo'),
+      contenido = Text(
+        'Ingresar',
+        key: const ValueKey('reposo'),
         style: TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
-          letterSpacing: 0.5,
+          color: colorTexto,
+          fontWeight: FontWeight.w600,
+          fontSize: 15,
         ),
       );
     }
 
-    final fondo = exito ? AppColors.exitoOf(context) : AppColors.primario;
+    final fondo = exito ? AppColors.exitoOf(context) : AppColors.primarioOf(context);
+    final radio = BorderRadius.circular(AppTheme.radioBoton);
 
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton(
-        onPressed: (cargando || exito) ? null : onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: fondo,
-          foregroundColor: Colors.white,
-          // Deshabilitado conserva su color: durante la carga y el éxito sigue
-          // siendo el elemento protagonista de la tarjeta.
-          disabledBackgroundColor: fondo,
-          disabledForegroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+    return AnimatedContainer(
+      duration: AppTheme.duracionMedia,
+      height: AppTheme.altoBoton,
+      decoration: BoxDecoration(
+        color: fondo,
+        borderRadius: radio,
+        boxShadow: [
+          BoxShadow(
+            color: fondo.withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
-          elevation: 2,
-          shadowColor: AppColors.primario.withValues(alpha: 0.4),
-        ),
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          transitionBuilder: (hijo, animacion) => ScaleTransition(
-            scale: animacion,
-            child: FadeTransition(opacity: animacion, child: hijo),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: (cargando || exito) ? null : onPressed,
+          borderRadius: radio,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: AppTheme.duracionMedia,
+              transitionBuilder: (hijo, animacion) => ScaleTransition(
+                scale: animacion,
+                child: FadeTransition(opacity: animacion, child: hijo),
+              ),
+              child: contenido,
+            ),
           ),
-          child: contenido,
         ),
       ),
     );
