@@ -6,6 +6,7 @@ import '../../../core/services/whatsapp_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
@@ -77,103 +78,178 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(AppTheme.margen, 8, AppTheme.margen, 120),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    EntradaAnimada(
-                      child: _Cabecera(
-                        nombre: nombre,
-                        conAvisos: hayAvisos,
-                        onAvisos: () => _mostrarAvisos(estado),
-                      ),
+            child: LayoutBuilder(
+              builder: (context, restricciones) {
+                // Con sitio de sobra, Inicio se parte en dos columnas: las
+                // órdenes recientes a la izquierda y los resúmenes a la
+                // derecha. En el celular todo va apilado.
+                final dosColumnas = restricciones.maxWidth >= 940;
+
+                final cabecera = <Widget>[
+                  EntradaAnimada(
+                    child: _Cabecera(
+                      nombre: nombre,
+                      conAvisos: hayAvisos,
+                      onAvisos: () => _mostrarAvisos(estado),
                     ),
-                    const SizedBox(height: 18),
-                    EntradaAnimada(
-                      indice: 1,
+                  ),
+                  const SizedBox(height: 18),
+                  EntradaAnimada(
+                    indice: 1,
+                    child: AnchoMaximo(
+                      ancho: 600,
+                      alineacion: Alignment.topLeft,
                       child: _Buscador(onTap: widget.onBuscar),
                     ),
-                    const SizedBox(height: 18),
+                  ),
+                  const SizedBox(height: 18),
+                  EntradaAnimada(
+                    indice: 2,
+                    child: _Indicadores(
+                      estado: estado,
+                      onActivas: () => _verOrdenesPorEstado(null),
+                      onListas: () => _verOrdenesPorEstado('listo'),
+                      onSinDiagnostico: () => _verOrdenesPorEstado('pendiente'),
+                    ),
+                  ),
+                  if (estado.vencidasCount > 0) ...[
+                    const SizedBox(height: 14),
                     EntradaAnimada(
-                      indice: 2,
-                      child: _Indicadores(
-                        estado: estado,
-                        onActivas: () => _verOrdenesPorEstado(null),
-                        onListas: () => _verOrdenesPorEstado('listo'),
-                        onSinDiagnostico: () => _verOrdenesPorEstado('pendiente'),
+                      indice: 3,
+                      child: BannerAviso(
+                        tono: TonoBanner.peligro,
+                        icono: Icons.warning_amber_rounded,
+                        texto: _textoVencidas(estado),
+                        accion: 'Ver',
+                        onAccion: _verOrdenesVencidas,
                       ),
                     ),
-                    if (estado.vencidasCount > 0) ...[
-                      const SizedBox(height: 14),
-                      EntradaAnimada(
-                        indice: 3,
-                        child: BannerAviso(
-                          tono: TonoBanner.peligro,
-                          icono: Icons.warning_amber_rounded,
-                          texto: _textoVencidas(estado),
-                          accion: 'Ver',
-                          onAccion: _verOrdenesVencidas,
-                        ),
-                      ),
-                    ],
-                    if (estado.ordenesListasParaEntrega.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      EncabezadoSeccion(
-                        titulo: 'Listas por recoger',
-                        accion: 'Ver todas',
-                        onAccion: () => _verOrdenesPorEstado('listo'),
-                      ),
-                      const SizedBox(height: 12),
-                      ListasPorRecogerCard(
-                        ordenes: estado.ordenesListasParaEntrega,
-                        onAvisar: _avisarPorWhatsapp,
-                        onAbrirOrden: (orden) => _abrirOrden(orden),
-                        maxVisibles: 3,
-                      ),
-                    ],
+                  ],
+                ];
+
+                final porRecoger = <Widget>[
+                  if (estado.ordenesListasParaEntrega.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     EncabezadoSeccion(
-                      titulo: 'Órdenes recientes',
+                      titulo: 'Listas por recoger',
                       accion: 'Ver todas',
-                      onAccion: () => _verOrdenesPorEstado(null),
+                      onAccion: () => _verOrdenesPorEstado('listo'),
                     ),
                     const SizedBox(height: 12),
-                    if (cargandoRecientes)
-                      const ListaEsqueleto(cantidad: 2, padding: EdgeInsets.zero)
-                    else if (recientes.isEmpty)
-                      const TarjetaApp(
-                        child: EstadoVacio(
-                          icono: Icons.assignment_outlined,
-                          titulo: 'Aún no hay órdenes',
-                          mensaje: 'Toca el botón + para registrar la primera.',
-                        ),
-                      )
-                    else
-                      for (var i = 0; i < recientes.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: EntradaAnimada(
-                            key: ValueKey('reciente-${recientes[i].id}'),
-                            indice: i + 3,
-                            child: OrdenCard(
-                              orden: recientes[i],
-                              heroTag: 'inicio-orden-${recientes[i].id}',
-                              onTap: () => _abrirOrden(
-                                recientes[i],
-                                heroTag: 'inicio-orden-${recientes[i].id}',
+                    ListasPorRecogerCard(
+                      ordenes: estado.ordenesListasParaEntrega,
+                      onAvisar: _avisarPorWhatsapp,
+                      onAbrirOrden: (orden) => _abrirOrden(orden),
+                      maxVisibles: 3,
+                    ),
+                  ],
+                ];
+
+                final seccionRecientes = <Widget>[
+                  const SizedBox(height: 24),
+                  EncabezadoSeccion(
+                    titulo: 'Órdenes recientes',
+                    accion: 'Ver todas',
+                    onAccion: () => _verOrdenesPorEstado(null),
+                  ),
+                  const SizedBox(height: 12),
+                  if (cargandoRecientes)
+                    const ListaEsqueleto(cantidad: 2, padding: EdgeInsets.zero)
+                  else if (recientes.isEmpty)
+                    const TarjetaApp(
+                      child: EstadoVacio(
+                        icono: Icons.assignment_outlined,
+                        titulo: 'Aún no hay órdenes',
+                        mensaje: 'Toca el botón + para registrar la primera.',
+                      ),
+                    )
+                  else
+                    LayoutBuilder(
+                      builder: (context, caja) {
+                        final columnas = Responsive.columnas(caja.maxWidth, maximo: 2);
+                        final filas = FilaTarjetas.filas(recientes.length, columnas);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var fila = 0; fila < filas; fila++)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: EntradaAnimada(
+                                  key: ValueKey(
+                                    'reciente-${recientes[fila * columnas].id}-$columnas',
+                                  ),
+                                  indice: fila + 3,
+                                  child: FilaTarjetas(
+                                    columnas: columnas,
+                                    children: [
+                                      for (final orden
+                                          in FilaTarjetas.tramo(recientes, fila, columnas))
+                                        OrdenCard(
+                                          orden: orden,
+                                          heroTag: 'inicio-orden-${orden.id}',
+                                          onTap: () => _abrirOrden(
+                                            orden,
+                                            heroTag: 'inicio-orden-${orden.id}',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               ),
+                          ],
+                        );
+                      },
+                    ),
+                ];
+
+                final resumen = <Widget>[
+                  SizedBox(height: dosColumnas ? 24 : 12),
+                  const EncabezadoSeccion(titulo: 'Resumen del taller'),
+                  const SizedBox(height: 12),
+                  _ResumenTaller(estado: estado),
+                ];
+
+                if (dosColumnas) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...cabecera,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: seccionRecientes,
                             ),
                           ),
-                        ),
-                    const SizedBox(height: 12),
-                    const EncabezadoSeccion(titulo: 'Resumen del taller'),
-                    const SizedBox(height: 12),
-                    _ResumenTaller(estado: estado),
-                  ],
-                ),
-              ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [...porRecoger, ...resumen],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                }
+
+                return AnchoMaximo(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...cabecera,
+                      ...porRecoger,
+                      ...seccionRecientes,
+                      ...resumen,
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -613,7 +689,10 @@ class _ResumenTaller extends StatelessWidget {
               height: 12,
               child: total == 0
                   ? ColoredBox(color: AppColors.fondoSuperficieOf(context))
+                  // Los tramos no tienen hijo: sin estirarlos medirían 0 de
+                  // alto y la barra no se vería.
                   : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final tramo in tramos)
                           if (tramo.cantidad > 0)

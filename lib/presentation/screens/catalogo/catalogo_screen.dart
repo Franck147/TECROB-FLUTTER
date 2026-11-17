@@ -181,7 +181,7 @@ class _CatalogoScreenState extends ConsumerState<CatalogoScreen> {
         extendido: _fabExtendido,
         onPressed: () => _abrirDialogoServicio(),
       ),
-      body: Column(
+      body: AnchoMaximo(child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(AppTheme.margen, 4, AppTheme.margen, 12),
@@ -322,7 +322,7 @@ class _CatalogoScreenState extends ConsumerState<CatalogoScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

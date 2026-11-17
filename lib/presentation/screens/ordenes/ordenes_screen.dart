@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
@@ -175,7 +176,8 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.fondoPrincipalOf(context),
-      floatingActionButton: widget.onNuevaOrden == null
+      // En pantallas anchas "Nueva orden" ya está fijo en el menú lateral.
+      floatingActionButton: widget.onNuevaOrden == null || Responsive.esAncho(context)
           ? null
           : FabExtendible(
               icono: Icons.add_rounded,
@@ -209,7 +211,10 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
               curve: AppTheme.curvaSalida,
               alignment: Alignment.topCenter,
               child: _buscando
-                  ? Padding(
+                  ? AnchoMaximo(
+                      ancho: 600,
+                      alineacion: Alignment.topLeft,
+                      child: Padding(
                       padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 12),
                       child: TextField(
                         controller: _searchController,
@@ -234,6 +239,7 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
                                   },
                                 ),
                         ),
+                      ),
                       ),
                     )
                   : const SizedBox(width: double.infinity),
@@ -279,11 +285,10 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
                   onRefresh: _cargarOrdenes,
                   color: AppColors.primarioOf(context),
                   backgroundColor: AppColors.fondoTarjetaOf(context),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
-                      child: _construirLista(estado),
+                  child: LayoutBuilder(
+                    builder: (context, restricciones) => _construirLista(
+                      estado,
+                      Responsive.columnas(restricciones.maxWidth - AppTheme.margen * 2),
                     ),
                   ),
                 ),
@@ -295,9 +300,11 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
     );
   }
 
-  Widget _construirLista(OrdenesState estado) {
+  /// La lista en una columna en el celular y en rejilla de [columnas] en
+  /// pantallas anchas.
+  Widget _construirLista(OrdenesState estado, int columnas) {
     if (estado.isLoading && estado.todasLasOrdenes.isEmpty) {
-      return const ListaEsqueleto();
+      return const AnchoMaximo(child: ListaEsqueleto());
     }
 
     if (estado.ordenesFiltradas.isEmpty) {
@@ -333,17 +340,23 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 110),
-      itemCount: lista.length,
+      itemCount: FilaTarjetas.filas(lista.length, columnas),
       separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, i) {
-        final orden = lista[i];
+      itemBuilder: (context, fila) {
+        final tramo = FilaTarjetas.tramo(lista, fila, columnas);
         return EntradaAnimada(
-          key: ValueKey('orden-${orden.id}'),
-          indice: i < 8 ? i : 0,
-          child: OrdenCard(
-            orden: orden,
-            heroTag: 'lista-orden-${orden.id}',
-            onTap: () => _abrirOrden(orden),
+          key: ValueKey('fila-orden-${tramo.first.id}-$columnas'),
+          indice: fila < 8 ? fila : 0,
+          child: FilaTarjetas(
+            columnas: columnas,
+            children: [
+              for (final orden in tramo)
+                OrdenCard(
+                  orden: orden,
+                  heroTag: 'lista-orden-${orden.id}',
+                  onTap: () => _abrirOrden(orden),
+                ),
+            ],
           ),
         );
       },

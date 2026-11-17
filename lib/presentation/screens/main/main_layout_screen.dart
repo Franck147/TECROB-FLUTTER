@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/responsive.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/create_service_dialog.dart';
 import '../../widgets/ui_kit.dart';
@@ -157,7 +159,17 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
       const MasScreen(),
     ];
 
-    final inferior = _altoBarra + MediaQuery.paddingOf(context).bottom;
+    // En navegador o tablet la barra inferior pasa a ser un menú lateral, y
+    // el botón flotante ya no tiene que esquivarla.
+    final ancho = Responsive.esAncho(context);
+    final inferior =
+        (ancho ? 0.0 : _altoBarra) + MediaQuery.paddingOf(context).bottom;
+
+    final Widget pestanas = IndexedStack(
+      index: _currentIndex,
+      sizing: StackFit.expand,
+      children: pantallas,
+    );
 
     return PopScope(
       canPop: !_dialAbierto && _currentIndex == 0,
@@ -173,12 +185,31 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
         children: [
           Scaffold(
             backgroundColor: AppColors.fondoPrincipalOf(context),
-            body: IndexedStack(index: _currentIndex, children: pantallas),
-            bottomNavigationBar: _BarraNavegacion(
-              indice: _currentIndex,
-              alto: _altoBarra,
-              onTap: navegarA,
-            ),
+            body: ancho
+                ? Row(
+                    children: [
+                      _MenuLateral(
+                        indice: _currentIndex,
+                        extendido: Responsive.esEscritorio(context),
+                        onTap: navegarA,
+                        onNuevaOrden: _abrirNuevaOrden,
+                      ),
+                      Expanded(
+                        child: AnchoMaximo(
+                          ancho: Responsive.anchoContenido,
+                          child: pestanas,
+                        ),
+                      ),
+                    ],
+                  )
+                : pestanas,
+            bottomNavigationBar: ancho
+                ? null
+                : _BarraNavegacion(
+                    indice: _currentIndex,
+                    alto: _altoBarra,
+                    onTap: navegarA,
+                  ),
           ),
 
           // Velo que oscurece todo mientras el menú rápido está abierto.
@@ -266,6 +297,176 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
   }
 }
 
+const List<_Destino> _destinos = [
+  _Destino(Icons.home_outlined, Icons.home_rounded, 'Inicio'),
+  _Destino(Icons.assignment_outlined, Icons.assignment_rounded, 'Órdenes'),
+  _Destino(Icons.people_alt_outlined, Icons.people_alt_rounded, 'Clientes'),
+  _Destino(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Más'),
+];
+
+/// Menú lateral de las pantallas anchas. Compacto muestra ícono y etiqueta
+/// apilados; [extendido] añade el logo completo y los textos en fila.
+class _MenuLateral extends StatelessWidget {
+  final int indice;
+  final bool extendido;
+  final ValueChanged<int> onTap;
+  final VoidCallback onNuevaOrden;
+
+  const _MenuLateral({
+    required this.indice,
+    required this.extendido,
+    required this.onTap,
+    required this.onNuevaOrden,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: AppTheme.duracionMedia,
+      curve: AppTheme.curvaSalida,
+      width: extendido ? 248 : 88,
+      decoration: BoxDecoration(
+        color: AppColors.fondoTarjetaOf(context),
+        border: Border(right: BorderSide(color: AppColors.fondoBordeOf(context))),
+      ),
+      // El ancho se anima, así que durante el cambio el contenido puede no
+      // caber: se recorta en vez de desbordar.
+      clipBehavior: Clip.hardEdge,
+      child: SafeArea(
+        right: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(extendido ? 16 : 10, 18, extendido ? 16 : 10, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 48,
+                child: Image.asset(
+                  extendido ? AppConstants.logoAsset : AppConstants.logoMarcaAsset,
+                  fit: BoxFit.contain,
+                  alignment: extendido ? Alignment.centerLeft : Alignment.center,
+                  filterQuality: FilterQuality.medium,
+                  semanticLabel: AppConstants.appName,
+                  errorBuilder: (_, __, ___) => Icon(
+                    Icons.build_rounded,
+                    color: AppColors.primarioOf(context),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              if (extendido)
+                BotonApp(
+                  texto: 'Nueva orden',
+                  icono: Icons.add_rounded,
+                  alto: 48,
+                  onPressed: onNuevaOrden,
+                )
+              else
+                Center(
+                  child: BotonIcono(
+                    icono: Icons.add_rounded,
+                    tooltip: 'Nueva orden',
+                    tamano: 48,
+                    conBorde: false,
+                    fondo: AppColors.primarioOf(context),
+                    color: AppColors.isDark(context) ? AppColors.onPrimary : Colors.white,
+                    onPressed: onNuevaOrden,
+                  ),
+                ),
+              const SizedBox(height: 18),
+              for (var i = 0; i < _destinos.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: extendido
+                      ? _ItemLateral(
+                          destino: _destinos[i],
+                          activo: i == indice,
+                          onTap: () => onTap(i),
+                        )
+                      : SizedBox(
+                          height: 64,
+                          child: _ItemNavegacion(
+                            destino: _destinos[i],
+                            activo: i == indice,
+                            onTap: () => onTap(i),
+                          ),
+                        ),
+                ),
+              const Spacer(),
+              if (extendido)
+                Text(
+                  'TecrobSys v1.0',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textoMutedOf(context)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Destino del menú lateral extendido: ícono y texto en una fila, con el
+/// fondo azul claro cuando está activo.
+class _ItemLateral extends StatelessWidget {
+  final _Destino destino;
+  final bool activo;
+  final VoidCallback onTap;
+
+  const _ItemLateral({
+    required this.destino,
+    required this.activo,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = activo ? AppColors.primarioOf(context) : AppColors.textoCuerpoOf(context);
+    final radio = BorderRadius.circular(12);
+
+    return Semantics(
+      selected: activo,
+      button: true,
+      child: AnimatedContainer(
+        duration: AppTheme.duracionMedia,
+        curve: AppTheme.curvaSalida,
+        decoration: BoxDecoration(
+          color: activo ? AppColors.primarioContenedorOf(context) : Colors.transparent,
+          borderRadius: radio,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radio,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(activo ? destino.iconoActivo : destino.icono, size: 22, color: color),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      destino.etiqueta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: activo ? FontWeight.w600 : FontWeight.w500,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Barra inferior del diseño: cuatro destinos con una píldora azul clara
 /// detrás del ícono activo.
 class _BarraNavegacion extends StatelessWidget {
@@ -278,13 +479,6 @@ class _BarraNavegacion extends StatelessWidget {
     required this.alto,
     required this.onTap,
   });
-
-  static const List<_Destino> _destinos = [
-    _Destino(Icons.home_outlined, Icons.home_rounded, 'Inicio'),
-    _Destino(Icons.assignment_outlined, Icons.assignment_rounded, 'Órdenes'),
-    _Destino(Icons.people_alt_outlined, Icons.people_alt_rounded, 'Clientes'),
-    _Destino(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Más'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -372,6 +566,11 @@ class _ItemNavegacion extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               destino.etiqueta,
+              // Una sola línea: si el sistema agranda la letra, la etiqueta
+              // se desvanece en el borde en vez de partirse y desbordar.
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.fade,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: activo ? FontWeight.w600 : FontWeight.w500,

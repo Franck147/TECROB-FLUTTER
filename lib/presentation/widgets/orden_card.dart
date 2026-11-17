@@ -39,9 +39,16 @@ class OrdenCard extends StatelessWidget {
 
     return TarjetaApp(
       onTap: onTap,
+      // En la rejilla todas las tarjetas de una fila miden lo mismo; el
+      // espacio sobrante va entre el contenido y el pie, para que la línea
+      // de antigüedad y saldo quede siempre alineada abajo.
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -109,23 +116,39 @@ class OrdenCard extends StatelessWidget {
               ),
             ),
           ],
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
           const SizedBox(height: 12),
           Divider(height: 1, color: AppColors.bordeSuaveOf(context)),
           const SizedBox(height: 12),
           Row(
             children: [
-              _Meta(
-                icono: Icons.schedule_rounded,
-                texto: DateFormatter.tiempoRelativo(orden.createdAt),
-              ),
-              const SizedBox(width: 16),
+              // Los dos datos ceden sitio (y se cortan con "…") antes que
+              // desbordar: en una tarjeta estrecha o con letra grande no caben
+              // enteros junto al saldo.
               Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: _Meta(icono: Icons.build_outlined, texto: orden.tecnicoCorto),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: _Meta(
+                        icono: Icons.schedule_rounded,
+                        texto: DateFormatter.tiempoRelativo(orden.createdAt),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Flexible(
+                      child: _Meta(icono: Icons.build_outlined, texto: orden.tecnicoCorto),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
               _Estado(orden: orden),
+            ],
+          ),
             ],
           ),
         ],

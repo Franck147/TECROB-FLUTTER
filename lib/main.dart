@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +34,21 @@ Future<void> main() async {
   );
 }
 
+/// Permite arrastrar las listas también con mouse y trackpad.
+class _DesplazamientoConMouse extends MaterialScrollBehavior {
+  const _DesplazamientoConMouse();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.unknown,
+      };
+}
+
 class TecrobSysApp extends ConsumerWidget {
   const TecrobSysApp({super.key});
 
@@ -43,6 +60,10 @@ class TecrobSysApp extends ConsumerWidget {
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
+      // En el navegador, Flutter no deja arrastrar las listas con el mouse:
+      // los chips de filtros (que se deslizan de lado) y el "tirar para
+      // recargar" quedarían inalcanzables sin pantalla táctil.
+      scrollBehavior: const _DesplazamientoConMouse(),
       // Sin estos delegados, el calendario y los diálogos de Material caen al
       // inglés por defecto: los meses y los días de la semana salen en inglés
       // aunque los botones lleven texto propio en español.

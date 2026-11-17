@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/whatsapp_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../data/models/cliente_model.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
@@ -110,7 +111,11 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
                   ),
                 ),
                 SliverToBoxAdapter(
-                  child: Padding(
+                  // El buscador no se estira de lado a lado en un monitor.
+                  child: AnchoMaximo(
+                    ancho: 600,
+                    alineacion: Alignment.topLeft,
+                    child: Padding(
                     padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 14),
                     child: TextField(
                       controller: _busqueda,
@@ -132,10 +137,11 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
                               ),
                       ),
                     ),
+                    ),
                   ),
                 ),
                 if (estado.isLoading && estado.clientes.isEmpty)
-                  const SliverToBoxAdapter(child: ListaEsqueleto(cantidad: 5))
+                  const SliverToBoxAdapter(child: AnchoMaximo(child: ListaEsqueleto(cantidad: 5)))
                 else if (visibles.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
@@ -158,19 +164,32 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
                 else
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 110),
-                    sliver: SliverList.separated(
-                      itemCount: visibles.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, i) {
-                        final cliente = visibles[i];
-                        return EntradaAnimada(
-                          key: ValueKey('cliente-${cliente.id}'),
-                          indice: i < 8 ? i : 0,
-                          child: _TarjetaCliente(
-                            cliente: cliente,
-                            activas: activasPorCliente[cliente.id] ?? 0,
-                            onTap: () => FichaClienteSheet.mostrar(context, cliente),
-                          ),
+                    // En pantallas anchas los clientes van en rejilla.
+                    sliver: SliverLayoutBuilder(
+                      builder: (context, restricciones) {
+                        final columnas = Responsive.columnas(restricciones.crossAxisExtent);
+                        return SliverList.separated(
+                          itemCount: FilaTarjetas.filas(visibles.length, columnas),
+                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          itemBuilder: (context, fila) {
+                            final tramo = FilaTarjetas.tramo(visibles, fila, columnas);
+                            return EntradaAnimada(
+                              key: ValueKey('fila-cliente-${tramo.first.id}-$columnas'),
+                              indice: fila < 8 ? fila : 0,
+                              child: FilaTarjetas(
+                                columnas: columnas,
+                                espacio: 10,
+                                children: [
+                                  for (final cliente in tramo)
+                                    _TarjetaCliente(
+                                      cliente: cliente,
+                                      activas: activasPorCliente[cliente.id] ?? 0,
+                                      onTap: () => FichaClienteSheet.mostrar(context, cliente),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         );
                       },
                     ),

@@ -1,6 +1,10 @@
 analyzer:
   exclude:
     - build/**
+    # tools/ guarda una copia entera del SDK de Flutter y tmp/ archivos de
+    # trabajo: sin excluirlas, "flutter analyze" tarda decenas de minutos.
+    - tools/**
+    - tmp/**
     - android/**
     - ios/**
     - web/**

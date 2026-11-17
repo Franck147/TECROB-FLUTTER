@@ -60,7 +60,11 @@ class MasScreen extends ConsumerWidget {
       backgroundColor: AppColors.fondoPrincipalOf(context),
       body: SafeArea(
         bottom: false,
-        child: ListView(
+        // En un monitor las tarjetas de ajustes no se estiran: quedan en una
+        // columna de lectura alineada con el título.
+        child: AnchoMaximo(
+          alineacion: Alignment.topLeft,
+          child: ListView(
           padding: const EdgeInsets.only(bottom: 40),
           children: [
             const CabeceraPestana(
@@ -191,6 +195,7 @@ class MasScreen extends ConsumerWidget {
               style: TextStyle(fontSize: 11, color: AppColors.textoMutedOf(context)),
             ),
           ],
+          ),
         ),
       ),
     );

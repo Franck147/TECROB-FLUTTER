@@ -50,3 +50,8 @@ app.*.map.json
 # Artefactos de compilacion de Gradle
 /android/build/
 /android/.gradle/
+
+# Copia local del SDK de Flutter y archivos de trabajo: no van al repositorio
+/tools/
+/tmp/
+.claude/

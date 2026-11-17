@@ -5,6 +5,77 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
+
+// ── Adaptación al ancho ──
+
+/// Centra a su hijo y le pone un ancho máximo, para que una pantalla pensada
+/// para celular no se estire de lado a lado en un monitor.
+class AnchoMaximo extends StatelessWidget {
+  final Widget child;
+  final double ancho;
+  final AlignmentGeometry alineacion;
+
+  const AnchoMaximo({
+    super.key,
+    required this.child,
+    this.ancho = Responsive.anchoLectura,
+    this.alineacion = Alignment.topCenter,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: alineacion,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: ancho),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Una fila de la rejilla de tarjetas: reparte [children] en [columnas]
+/// huecos del mismo ancho y alto. Con una sola columna devuelve la tarjeta
+/// tal cual, así el celular no paga el costo de medir alturas.
+class FilaTarjetas extends StatelessWidget {
+  final List<Widget> children;
+  final int columnas;
+  final double espacio;
+
+  const FilaTarjetas({
+    super.key,
+    required this.children,
+    required this.columnas,
+    this.espacio = 12,
+  });
+
+  /// Los elementos de [lista] que caen en la fila [fila] de una rejilla de
+  /// [columnas] columnas.
+  static List<T> tramo<T>(List<T> lista, int fila, int columnas) {
+    final desde = fila * columnas;
+    return lista.sublist(desde, math.min(desde + columnas, lista.length));
+  }
+
+  /// Filas que ocupa una lista de [total] elementos.
+  static int filas(int total, int columnas) => (total / columnas).ceil();
+
+  @override
+  Widget build(BuildContext context) {
+    if (columnas <= 1) return children.first;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < columnas; i++) ...[
+            if (i > 0) SizedBox(width: espacio),
+            Expanded(child: i < children.length ? children[i] : const SizedBox.shrink()),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════
 //  Piezas del diseño de Figma, compartidas por todas las pantallas.
@@ -1008,7 +1079,14 @@ class LineaPunteada extends StatelessWidget {
 class BarraAccionInferior extends StatelessWidget {
   final Widget child;
 
-  const BarraAccionInferior({super.key, required this.child});
+  /// Ancho máximo de los botones; la barra en sí cruza toda la pantalla.
+  final double anchoMaximo;
+
+  const BarraAccionInferior({
+    super.key,
+    required this.child,
+    this.anchoMaximo = Responsive.anchoLectura,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1021,7 +1099,13 @@ class BarraAccionInferior extends StatelessWidget {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(AppTheme.margen, 12, AppTheme.margen, 12),
-          child: child,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: anchoMaximo),
+              child: child,
+            ),
+          ),
         ),
       ),
     );
@@ -1135,8 +1219,29 @@ class OpcionHoja extends StatelessWidget {
   }
 }
 
-/// Abre una hoja inferior con el estilo de la app.
+/// Abre una hoja inferior con el estilo de la app. En pantallas anchas
+/// (navegador, tablet) la misma hoja se muestra como diálogo centrado: una
+/// hoja pegada abajo y estirada a todo el ancho se ve rota en un monitor.
 Future<T?> mostrarHoja<T>(BuildContext context, {required WidgetBuilder builder}) {
+  if (Responsive.esAncho(context)) {
+    return showDialog<T>(
+      context: context,
+      builder: (ctx) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 22),
+              child: builder(ctx),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,

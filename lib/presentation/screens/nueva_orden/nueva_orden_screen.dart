@@ -405,7 +405,7 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final salir = await _confirmarSalida();
-        if (salir && mounted) Navigator.of(context).pop();
+        if (salir && context.mounted) Navigator.of(context).pop();
       },
       child: Scaffold(
         backgroundColor: AppColors.fondoTarjetaOf(context),

@@ -149,7 +149,7 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
         titulo: 'Ajustes del taller',
         subtitulo: 'Impresión y equipo de trabajo',
       ),
-      body: ListView(
+      body: AnchoMaximo(child: ListView(
         padding: const EdgeInsets.fromLTRB(AppTheme.margen, 8, AppTheme.margen, 40),
         children: [
           EntradaAnimada(
@@ -312,7 +312,7 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
                 ),
           ],
         ],
-      ),
+      )),
     );
   }
 }

@@ -31,6 +31,9 @@ class AppConstants {
   /// Logo a color y sin fondo, para las pantallas de la app.
   static const String logoAsset = 'assets/images/logo_tecrobsys_transparente.png';
 
+  /// Sólo el símbolo, sin el nombre: para el menú lateral compacto.
+  static const String logoMarcaAsset = 'assets/images/logo_mark.png';
+
   /// Logo en negro puro para el ticket y los stickers: las impresoras
   /// térmicas sólo imprimen negro, y el celeste saldría tramado y borroso.
   static const String logoImpresionAsset = 'assets/images/logo_tecrobsys_bn.png';

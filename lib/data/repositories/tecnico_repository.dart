@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/constants/app_constants.dart';
 import '../models/tecnico_model.dart';
 
 class TecnicoRepository {
@@ -16,11 +17,30 @@ class TecnicoRepository {
     return (response as List).map((json) => TecnicoModel.fromJson(json)).toList();
   }
 
+  /// Crea la cuenta de acceso de un técnico nuevo.
+  ///
+  /// Se hace con un cliente aparte y desechable, no con el de la app: si el
+  /// proyecto no exige confirmar el correo, `signUp` devuelve una sesión y el
+  /// cliente que lo llama queda conectado como el usuario recién creado. Con
+  /// el cliente de la app eso sacaba al administrador de su sesión a mitad
+  /// del alta, y la fila de `tecnico` que viene después la rechazaba la base
+  /// porque el usuario nuevo todavía no es un técnico activo.
   Future<AuthResponse> registrarUsuarioAuth(String email, String password) async {
-    return await _supabase.auth.signUp(
-      email: email,
-      password: password,
+    final temporal = SupabaseClient(
+      AppConstants.supabaseUrl,
+      AppConstants.supabaseAnonKey,
+      authOptions: const AuthClientOptions(
+        // Sin refresco ni almacenamiento: la sesión del técnico nuevo vive
+        // sólo en memoria y se descarta al terminar.
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
     );
+    try {
+      return await temporal.auth.signUp(email: email, password: password);
+    } finally {
+      await temporal.dispose();
+    }
   }
 
   Future<TecnicoModel> crearTecnico(Map<String, dynamic> datos) async {

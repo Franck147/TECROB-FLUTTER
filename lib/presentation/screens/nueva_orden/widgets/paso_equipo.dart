@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/catalogo_equipos.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/status_helper.dart';
+import '../../../widgets/campo_sugerencias.dart';
 import '../../../widgets/custom_text_field.dart';
+import '../../../widgets/escaner_codigo_screen.dart';
+import '../../../widgets/ui_kit.dart';
 import '../nueva_orden_formulario.dart';
 import 'wizard_widgets.dart';
 
@@ -34,8 +38,26 @@ class PasoEquipo extends StatelessWidget {
     return StatusHelper.obtenerTipoEquipoTexto(tipo);
   }
 
+  /// Abre la cámara y deja en el campo el código leído de la etiqueta.
+  Future<void> _leerSerie(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final codigo = await EscanerCodigoScreen.abrir(
+      context,
+      titulo: 'Leer N° de serie',
+      ayuda: 'Apunta al código de barras de la etiqueta del equipo',
+    );
+    if (codigo == null || codigo.isEmpty) return;
+
+    datos.serie.text = codigo.toUpperCase();
+    onCambio();
+    if (context.mounted) mostrarAviso(context, 'N° de serie leído: $codigo', esExito: true);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final marcas = CatalogoEquipos.marcas(datos.tipoEquipo);
+    final modelos = CatalogoEquipos.modelos(datos.tipoEquipo, datos.marca.text);
+
     return Form(
       key: datos.claveFormEquipo,
       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -78,12 +100,14 @@ class PasoEquipo extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Marca y modelo se eligen de las más comunes para el tipo
+                // marcado arriba; lo que no esté en la lista se escribe.
                 Expanded(
-                  child: CustomTextField(
+                  child: CampoSugerencias(
                     controller: datos.marca,
                     label: 'Marca *',
-                    hint: 'HP, Lenovo...',
-                    textCapitalization: TextCapitalization.characters,
+                    hint: marcas.isEmpty ? 'Escribir' : 'Elegir',
+                    opciones: marcas,
                     onChanged: (_) => onCambio(),
                     validator: (valor) =>
                         (valor == null || valor.trim().isEmpty) ? 'Ingresa la marca' : null,
@@ -91,11 +115,11 @@ class PasoEquipo extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: CustomTextField(
+                  child: CampoSugerencias(
                     controller: datos.modelo,
                     label: 'Modelo',
-                    hint: 'Pavilion 15',
-                    textCapitalization: TextCapitalization.characters,
+                    hint: modelos.isEmpty ? 'Opcional' : 'Elegir',
+                    opciones: modelos,
                     onChanged: (_) => onCambio(),
                   ),
                 ),
@@ -105,9 +129,21 @@ class PasoEquipo extends StatelessWidget {
             CustomTextField(
               controller: datos.serie,
               label: 'N° de serie',
-              hint: 'Opcional',
+              hint: EscanerCodigoScreen.disponible ? 'Escríbelo o léelo con la cámara' : 'Opcional',
               textCapitalization: TextCapitalization.characters,
               prefixIcon: Icons.qr_code_2_rounded,
+              suffixIcon: EscanerCodigoScreen.disponible
+                  ? IconButton(
+                      key: const Key('leer-serie'),
+                      tooltip: 'Leer código de barras con la cámara',
+                      icon: Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 22,
+                        color: AppColors.primarioOf(context),
+                      ),
+                      onPressed: () => _leerSerie(context),
+                    )
+                  : null,
             ),
             const SizedBox(height: 14),
             CustomTextField(
