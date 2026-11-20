@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/especificaciones_pc.dart';
 import '../../../core/services/pdf_invoice_service.dart';
 import '../../../core/services/whatsapp_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -196,6 +197,67 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     );
   }
 
+  /// Sólo el administrador: pasa la orden a otro técnico.
+  Future<void> _asignarTecnico(OrdenModel orden) async {
+    final config = ref.read(configuracionProvider.notifier);
+    if (ref.read(configuracionProvider).tecnicos.isEmpty) await config.cargarTecnicos();
+    if (!mounted) return;
+
+    final elegido = await mostrarHoja<int>(
+      context,
+      builder: (ctx) {
+        final tecnicos = ref.read(configuracionProvider).tecnicos;
+        final actual = orden.tecnicoId ?? orden.tecnico?.id;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const TituloHoja(
+                    titulo: 'Asignar técnico',
+                    subtitulo: 'La orden aparecerá en las órdenes de quien elijas',
+                  ),
+                  if (tecnicos.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(AppTheme.margen),
+                      child: Text('No se pudo cargar la lista de técnicos.'),
+                    ),
+                  for (final t in tecnicos)
+                    OpcionHoja(
+                      icono: t.id == actual ? Icons.check_circle_rounded : Icons.person_outline_rounded,
+                      titulo: t.nombreCompleto,
+                      subtitulo: [
+                        t.esAdmin ? 'Administrador' : 'Técnico',
+                        if (t.id == actual) 'asignado ahora',
+                      ].join(' · '),
+                      onTap: () => Navigator.of(ctx).pop(t.id),
+                    ),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (elegido == null || elegido == (orden.tecnicoId ?? orden.tecnico?.id)) return;
+    final ok = await _notifier.actualizarOrden({'tecnico_id': elegido});
+    if (!mounted) return;
+    if (ok) {
+      mostrarAviso(context, 'Técnico asignado', esExito: true);
+    } else {
+      mostrarAviso(
+        context,
+        ref.read(detalleOrdenProvider(widget.ordenId)).errorMessage ?? 'No se pudo asignar el técnico',
+        esError: true,
+      );
+    }
+  }
+
   void _imprimir(OrdenModel orden, {int pestana = 0}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -324,6 +386,13 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
                 subtitulo: 'Ahora: ${StatusHelper.obtenerTexto(orden.estado)}',
                 onTap: () => cerrarY(() => _cambiarEstado(orden)),
               ),
+              if (ref.read(authProvider).tecnico?.esAdmin ?? false)
+                OpcionHoja(
+                  icono: Icons.engineering_outlined,
+                  titulo: 'Asignar técnico',
+                  subtitulo: 'Ahora: ${orden.tecnicoCorto}',
+                  onTap: () => cerrarY(() => _asignarTecnico(orden)),
+                ),
               OpcionHoja(
                 icono: Icons.receipt_long_outlined,
                 titulo: 'Ticket de la orden (80 mm)',

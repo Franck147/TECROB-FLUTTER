@@ -8,6 +8,7 @@ class StatusHelper {
     'pendiente',
     'diagnostico',
     'en_progreso',
+    'laboratorio',
     'listo',
     'entregado',
     'cancelado',
@@ -18,6 +19,7 @@ class StatusHelper {
     'Recibido',
     'Diagnóstico',
     'En reparación',
+    'Laboratorio',
     'Listo',
     'Entregado',
     'Cancelado',
@@ -68,6 +70,8 @@ class StatusHelper {
         return 'Entregado';
       case 'cancelado':
         return 'Cancelado';
+      case 'laboratorio':
+        return 'Laboratorio';
       case 'sin_reparacion':
         return 'Sin reparación';
       default:
@@ -91,6 +95,8 @@ class StatusHelper {
       case 'cancelado':
       case 'sin_reparacion':
         return isDark ? AppColors.estadoCanceladoTexto : AppColors.estadoCanceladoTextoClaro;
+      case 'laboratorio':
+        return isDark ? AppColors.estadoLaboratorioTexto : AppColors.estadoLaboratorioTextoClaro;
       default:
         return isDark ? AppColors.estadoDesconocidoTexto : AppColors.lightTextoMuted;
     }
@@ -112,6 +118,8 @@ class StatusHelper {
       case 'cancelado':
       case 'sin_reparacion':
         return isDark ? AppColors.estadoCanceladoPunto : AppColors.estadoCanceladoPuntoClaro;
+      case 'laboratorio':
+        return isDark ? AppColors.estadoLaboratorioPunto : AppColors.estadoLaboratorioPuntoClaro;
       default:
         return isDark ? AppColors.estadoDesconocidoTexto : AppColors.lightTextoMuted;
     }
@@ -144,6 +152,8 @@ class StatusHelper {
       case 'cancelado':
       case 'sin_reparacion':
         return isDark ? AppColors.estadoCanceladoFondo : AppColors.estadoCanceladoFondoClaro;
+      case 'laboratorio':
+        return isDark ? AppColors.estadoLaboratorioFondo : AppColors.estadoLaboratorioFondoClaro;
       default:
         return isDark ? AppColors.estadoDesconocidoFondo : AppColors.lightFondoSuperficie;
     }
@@ -165,6 +175,8 @@ class StatusHelper {
       case 'cancelado':
       case 'sin_reparacion':
         return Icons.cancel_rounded;
+      case 'laboratorio':
+        return Icons.science_rounded;
       default:
         return Icons.info_outline_rounded;
     }

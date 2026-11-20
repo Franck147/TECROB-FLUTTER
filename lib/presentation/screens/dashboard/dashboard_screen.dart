@@ -10,6 +10,8 @@ import '../../../core/utils/responsive.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
+import '../../widgets/escaner_codigo_screen.dart';
+import '../../widgets/escanear_orden.dart';
 import '../../widgets/listas_por_recoger_card.dart';
 import '../../widgets/orden_card.dart';
 import '../../widgets/ui_kit.dart';
@@ -99,7 +101,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     child: AnchoMaximo(
                       ancho: 600,
                       alineacion: Alignment.topLeft,
-                      child: _Buscador(onTap: widget.onBuscar),
+                      child: _Buscador(
+                        onTap: widget.onBuscar,
+                        onEscanear: EscanerCodigoScreen.disponible ? _escanear : null,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -357,6 +362,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   /// Al volver del detalle se recargan las métricas, porque la orden pudo
   /// entregarse o cobrarse desde ahí.
+  /// Lee el QR de un sticker o del ticket y abre esa orden.
+  Future<void> _escanear() async {
+    final orden = await escanearOrden(context, ref);
+    if (orden != null && mounted) _abrirOrden(orden);
+  }
+
   void _abrirOrden(OrdenModel orden, {String? heroTag}) {
     Navigator.of(context)
         .push(
@@ -436,7 +447,10 @@ class _Cabecera extends StatelessWidget {
 class _Buscador extends StatelessWidget {
   final VoidCallback? onTap;
 
-  const _Buscador({this.onTap});
+  /// Abre la cámara para leer el QR de un sticker. Null donde no hay cámara.
+  final VoidCallback? onEscanear;
+
+  const _Buscador({this.onTap, this.onEscanear});
 
   @override
   Widget build(BuildContext context) {
@@ -463,6 +477,25 @@ class _Buscador extends StatelessWidget {
                   style: TextStyle(fontSize: 14, color: AppColors.textoMutedOf(context)),
                 ),
               ),
+              if (onEscanear != null) ...[
+                Tooltip(
+                  message: 'Escanear QR de un sticker',
+                  child: InkWell(
+                    key: const Key('escanear-orden-inicio'),
+                    onTap: onEscanear,
+                    borderRadius: BorderRadius.circular(10),
+                    child: IconoCuadro(
+                      icono: Icons.qr_code_scanner_rounded,
+                      color: AppColors.primarioOf(context),
+                      fondo: AppColors.primarioContenedorOf(context),
+                      tamano: 34,
+                      tamanoIcono: 18,
+                      radio: 10,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               IconoCuadro(
                 icono: Icons.tune_rounded,
                 color: AppColors.primarioOf(context),
@@ -657,7 +690,13 @@ class _ResumenTaller extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final oscuro = AppColors.isDark(context);
-    const estadosActivos = ['pendiente', 'diagnostico', 'en_progreso', 'listo'];
+    const estadosActivos = [
+      'pendiente',
+      'diagnostico',
+      'en_progreso',
+      'laboratorio',
+      'listo',
+    ];
     final tramos = [
       for (final e in estadosActivos)
         (

@@ -39,6 +39,17 @@ class OrdenRepository {
     return (response as List).map((json) => OrdenModel.fromJson(json)).toList();
   }
 
+  /// La orden con ese número ("ORD-0021"), para abrirla al escanear su QR.
+  Future<OrdenModel?> obtenerOrdenPorNumero(String numeroOrden) async {
+    final response = await _supabase
+        .from('orden')
+        .select(_selectQueryCompleta)
+        .eq('numero_orden', numeroOrden)
+        .maybeSingle();
+
+    return response == null ? null : OrdenModel.fromJson(response);
+  }
+
   Future<OrdenModel?> obtenerOrdenPorId(int id) async {
     final response = await _supabase
         .from('orden')

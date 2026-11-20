@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/especificaciones_pc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/date_formatter.dart';
@@ -63,6 +64,9 @@ class ResumenOrdenSheet extends StatelessWidget {
                     _Fila('Tipo', StatusHelper.obtenerTipoEquipoTexto(datos.tipoEquipo)),
                     _Fila('Marca y modelo', datos.resumenEquipo),
                     if (datos.serie.text.trim().isNotEmpty) _Fila('N° de serie', datos.serie.text.trim()),
+                    for (final (etiqueta, valor)
+                        in EspecificacionesPc.leer(datos.especificacionesParaGuardar))
+                      _Fila(etiqueta, valor),
                     if (datos.contrasena.text.trim().isNotEmpty)
                       _Fila('PIN o clave', datos.contrasena.text.trim()),
                     _Fila('Falla reportada', datos.desperfecto.text.trim()),

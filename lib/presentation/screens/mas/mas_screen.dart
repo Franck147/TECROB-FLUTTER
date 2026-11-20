@@ -9,6 +9,7 @@ import '../../widgets/ui_kit.dart';
 import '../auth/login_screen.dart';
 import '../catalogo/catalogo_screen.dart';
 import '../configuracion/configuracion_screen.dart';
+import '../tecnicos/tecnicos_screen.dart';
 
 /// Pestaña "Más": la cuenta, el catálogo, los ajustes del taller, la
 /// apariencia y el cierre de sesión.
@@ -143,6 +144,15 @@ class MasScreen extends ConsumerWidget {
                     MaterialPageRoute<void>(builder: (_) => const CatalogoScreen()),
                   ),
                 ),
+                if (esAdmin)
+                  OpcionHoja(
+                    icono: Icons.engineering_outlined,
+                    titulo: 'Técnicos y sus órdenes',
+                    subtitulo: 'Qué tiene cada técnico en el taller',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const TecnicosScreen()),
+                    ),
+                  ),
                 OpcionHoja(
                   icono: esAdmin ? Icons.manage_accounts_outlined : Icons.print_outlined,
                   titulo: 'Ajustes del taller',

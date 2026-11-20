@@ -9,6 +9,8 @@ import '../../../core/utils/responsive.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
+import '../../widgets/escaner_codigo_screen.dart';
+import '../../widgets/escanear_orden.dart';
 import '../../widgets/orden_card.dart';
 import '../../widgets/ui_kit.dart';
 import 'detalle_orden_screen.dart';
@@ -40,6 +42,7 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
     'pendiente',
     'diagnostico',
     'en_progreso',
+    'laboratorio',
     'listo',
     'entregado',
     'cancelado',
@@ -92,6 +95,12 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
     ref.read(ordenesProvider.notifier).setBusqueda('');
     _focoBusqueda.unfocus();
     setState(() => _buscando = false);
+  }
+
+  /// Lee el QR de un sticker o del ticket y abre esa orden.
+  Future<void> _escanear() async {
+    final orden = await escanearOrden(context, ref);
+    if (orden != null && mounted) _abrirOrden(orden);
   }
 
   void _abrirOrden(OrdenModel orden) {
@@ -193,6 +202,13 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
               titulo: 'Órdenes',
               subtitulo: '$activas activas · ${estado.listasCount} listas para entregar',
               acciones: [
+                if (EscanerCodigoScreen.disponible)
+                  BotonIcono(
+                    key: const Key('escanear-orden'),
+                    icono: Icons.qr_code_scanner_rounded,
+                    tooltip: 'Escanear QR de un sticker',
+                    onPressed: _escanear,
+                  ),
                 BotonIcono(
                   icono: _buscando ? Icons.close_rounded : Icons.search_rounded,
                   tooltip: _buscando ? 'Cerrar búsqueda' : 'Buscar',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/especificaciones_pc.dart';
 import '../../../data/models/cliente_model.dart';
 import '../../../data/models/servicio_catalogo_model.dart';
 
@@ -32,6 +33,13 @@ class NuevaOrdenFormulario {
   final descripcion = TextEditingController();
   final contrasena = TextEditingController();
   final accesorioPersonalizado = TextEditingController();
+
+  /// Procesador, RAM y almacenamiento; sólo cuentan en PC y laptop.
+  final especificaciones = EspecificacionesPc();
+
+  /// Lo que se guarda en equipo.especificaciones para el tipo marcado.
+  String? get especificacionesParaGuardar =>
+      EspecificacionesPc.aplica(tipoEquipo) ? especificaciones.textoParaGuardar : null;
 
   static const List<String> accesoriosSugeridos = [
     'Cargador',
@@ -138,6 +146,7 @@ class NuevaOrdenFormulario {
     accesoriosExtra.clear();
     estadoFisico.clear();
     servicios.clear();
+    especificaciones.limpiar();
     for (final c in _todosLosControladores) {
       c.clear();
     }

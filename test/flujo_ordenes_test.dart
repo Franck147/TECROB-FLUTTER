@@ -19,6 +19,7 @@ const estadosDeLaBase = [
   'listo',
   'entregado',
   'cancelado',
+  'laboratorio',
   'sin_reparacion',
 ];
 

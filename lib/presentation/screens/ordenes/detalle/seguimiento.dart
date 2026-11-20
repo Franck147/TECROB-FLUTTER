@@ -55,6 +55,29 @@ class _TarjetaSeguimiento extends StatelessWidget {
     final anormal = estado == 'cancelado' || estado == 'sin_reparacion';
     final pasos = <_Paso>[];
 
+    if (estado == 'laboratorio') {
+      var alcanzado = 0;
+      for (var i = 0; i < flujo.length; i++) {
+        if (fechas.containsKey(flujo[i])) alcanzado = math.max(alcanzado, i);
+      }
+      for (var i = 0; i <= alcanzado; i++) {
+        pasos.add(_Paso(
+          titulo: StatusHelper.obtenerTextoPaso(flujo[i]),
+          tipo: _TipoPaso.completado,
+          meta: metaDe(flujo[i]),
+          nota: notaDe(flujo[i]),
+        ));
+      }
+      final meta = metaDe('laboratorio');
+      pasos.add(_Paso(
+        titulo: 'Laboratorio',
+        tipo: _TipoPaso.actual,
+        meta: meta == null ? 'Ahora · ${orden.tecnicoCorto}' : '$meta · ${orden.tecnicoCorto}',
+        nota: 'Equipo en revisión especializada',
+      ));
+      return pasos;
+    }
+
     if (anormal) {
       // Se muestran los pasos que la orden alcanzó y, al final, el cierre.
       var alcanzado = 0;

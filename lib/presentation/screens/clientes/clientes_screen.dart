@@ -28,6 +28,7 @@ class ClientesScreen extends ConsumerStatefulWidget {
 class _ClientesScreenState extends ConsumerState<ClientesScreen> {
   final _busqueda = TextEditingController();
   String _consulta = '';
+  bool _soloFrecuentes = false;
   bool _fabExtendido = true;
 
   @override
@@ -74,7 +75,9 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
   Widget build(BuildContext context) {
     final estado = ref.watch(clientesProvider);
     final ordenes = ref.watch(ordenesProvider).todasLasOrdenes;
-    final visibles = _filtrar(estado.clientes);
+    final frecuentes = clientesFrecuentes(estado.clientes, ordenes);
+    final visibles = _filtrar(_soloFrecuentes ? frecuentes : estado.clientes);
+    final ordenesPorCliente = contarOrdenesPorCliente(ordenes);
 
     final activasPorCliente = <int, int>{};
     for (final o in ordenes) {
@@ -140,25 +143,52 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
                     ),
                   ),
                 ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 14),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChipFiltro(
+                          texto: 'Todos · ${estado.clientes.length}',
+                          activo: !_soloFrecuentes,
+                          onTap: () => setState(() => _soloFrecuentes = false),
+                        ),
+                        ChipFiltro(
+                          texto: 'Más frecuentes · ${frecuentes.length}',
+                          activo: _soloFrecuentes,
+                          onTap: () => setState(() => _soloFrecuentes = true),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 if (estado.isLoading && estado.clientes.isEmpty)
                   const SliverToBoxAdapter(child: AnchoMaximo(child: ListaEsqueleto(cantidad: 5)))
                 else if (visibles.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: EstadoVacio(
-                      icono: _consulta.isEmpty
-                          ? Icons.people_alt_outlined
-                          : Icons.search_off_rounded,
+                      icono: _consulta.isNotEmpty
+                          ? Icons.search_off_rounded
+                          : _soloFrecuentes
+                              ? Icons.repeat_rounded
+                              : Icons.people_alt_outlined,
                       titulo: estado.errorMessage != null && estado.clientes.isEmpty
                           ? 'No se pudo cargar el directorio'
-                          : _consulta.isEmpty
-                              ? 'Aún no hay clientes'
-                              : 'Sin resultados',
+                          : _consulta.isNotEmpty
+                              ? 'Sin resultados'
+                              : _soloFrecuentes
+                                  ? 'Aún no hay clientes frecuentes'
+                                  : 'Aún no hay clientes',
                       mensaje: estado.errorMessage != null && estado.clientes.isEmpty
                           ? 'Desliza hacia abajo para reintentar.'
-                          : _consulta.isEmpty
-                              ? 'Se agregan solos al registrar una orden, o con "Nuevo cliente".'
-                              : 'Ningún cliente coincide con "$_consulta".',
+                          : _consulta.isNotEmpty
+                              ? 'Ningún cliente coincide con "$_consulta".'
+                              : _soloFrecuentes
+                                  ? 'Aquí aparecen los clientes con 2 o más órdenes.'
+                                  : 'Se agregan solos al registrar una orden, o con "Nuevo cliente".',
                     ),
                   )
                 else
@@ -184,6 +214,9 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
                                     _TarjetaCliente(
                                       cliente: cliente,
                                       activas: activasPorCliente[cliente.id] ?? 0,
+                                      totalOrdenes: _soloFrecuentes
+                                          ? ordenesPorCliente[cliente.id] ?? 0
+                                          : null,
                                       onTap: () => FichaClienteSheet.mostrar(context, cliente),
                                     ),
                                 ],
@@ -206,17 +239,22 @@ class _ClientesScreenState extends ConsumerState<ClientesScreen> {
 class _TarjetaCliente extends StatelessWidget {
   final ClienteModel cliente;
   final int activas;
+
+  /// Cuántas órdenes ha traído; sólo se muestra en "Más frecuentes".
+  final int? totalOrdenes;
   final VoidCallback onTap;
 
   const _TarjetaCliente({
     required this.cliente,
     required this.activas,
+    this.totalOrdenes,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final detalle = [
+      if (totalOrdenes != null) '$totalOrdenes órdenes',
       if ((cliente.telefono ?? '').isNotEmpty) cliente.telefono!,
       if ((cliente.dni ?? '').isNotEmpty) 'DNI ${cliente.dni}',
     ].join(' · ');

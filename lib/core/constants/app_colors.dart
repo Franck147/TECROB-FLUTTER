@@ -142,6 +142,10 @@ class AppColors {
   static const Color estadoCanceladoTexto = Color(0xFFFCA5A5);
   static const Color estadoCanceladoPunto = Color(0xFFEF4444);
 
+  static const Color estadoLaboratorioFondo = Color(0xFF33200A);
+  static const Color estadoLaboratorioTexto = Color(0xFFFDBA74);
+  static const Color estadoLaboratorioPunto = Color(0xFFF97316);
+
   static const Color estadoDesconocidoFondo = Color(0xFF1E2530);
   static const Color estadoDesconocidoTexto = Color(0xFF64708A);
 
@@ -169,6 +173,10 @@ class AppColors {
   static const Color estadoCanceladoFondoClaro = Color(0xFFFEE2E2);
   static const Color estadoCanceladoTextoClaro = Color(0xFFB91C1C);
   static const Color estadoCanceladoPuntoClaro = Color(0xFFEF4444);
+
+  static const Color estadoLaboratorioFondoClaro = Color(0xFFFFEDD5);
+  static const Color estadoLaboratorioTextoClaro = Color(0xFFC2410C);
+  static const Color estadoLaboratorioPuntoClaro = Color(0xFFEA580C);
 
   // ── Especiales ──
   static const Color verdeWhatsapp = Color(0xFF25D366);

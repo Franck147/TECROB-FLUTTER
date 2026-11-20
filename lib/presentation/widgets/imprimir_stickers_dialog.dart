@@ -32,6 +32,9 @@ class _ImprimirScreenState extends State<ImprimirScreen> {
   int _copias = 1;
   bool _imprimiendo = false;
 
+  /// Si el ticket lleva al pie los stickers recortables.
+  bool _conStickers = true;
+
   bool get _todosMarcados => _seleccion.length == _items.length;
 
   Future<void> _ejecutar(Future<void> Function() accion) async {
@@ -108,7 +111,29 @@ class _ImprimirScreenState extends State<ImprimirScreen> {
                       children: [...anteriores, if (actual != null) actual],
                     ),
                     child: _pestana == 0
-                        ? _VistaTicket(key: const ValueKey('ticket'), orden: widget.orden)
+                        ? Column(
+                            key: const ValueKey('ticket'),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TarjetaApp(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                child: SwitchListTile.adaptive(
+                                  key: const Key('ticket-con-stickers'),
+                                  value: _conStickers,
+                                  onChanged: (v) => setState(() => _conStickers = v),
+                                  title: const Text('Incluir stickers al final'),
+                                  subtitle: Text(
+                                    '${_items.length} recortables: equipo y accesorios, en la misma impresión',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              _VistaTicket(
+                                orden: widget.orden,
+                                stickers: _conStickers ? _items : const [],
+                              ),
+                            ],
+                          )
                         : _VistaStickers(
                             key: const ValueKey('stickers'),
                             items: _items,
@@ -147,7 +172,9 @@ class _ImprimirScreenState extends State<ImprimirScreen> {
                       texto: 'Imprimir ticket',
                       icono: Icons.print_rounded,
                       cargando: _imprimiendo,
-                      onPressed: () => _ejecutar(() => PdfInvoiceService.imprimirTicket(widget.orden)),
+                      onPressed: () => _ejecutar(
+                        () => PdfInvoiceService.imprimirTicket(widget.orden, conStickers: _conStickers),
+                      ),
                     ),
                   ),
                 ],
@@ -480,7 +507,10 @@ class _StickerPrevio extends StatelessWidget {
 class _VistaTicket extends StatelessWidget {
   final OrdenModel orden;
 
-  const _VistaTicket({super.key, required this.orden});
+  /// Los stickers recortables que van al pie; vacío si no se incluyen.
+  final List<StickerItem> stickers;
+
+  const _VistaTicket({required this.orden, this.stickers = const []});
 
   static const Color _tinta = Color(0xFF111827);
   static const Color _tinta2 = Color(0xFF4B5563);
@@ -610,8 +640,93 @@ class _VistaTicket extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 10, color: _tinta2),
             ),
+            if (stickers.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const _Guiones(),
+              const Text(
+                'STICKERS DEL EQUIPO Y ACCESORIOS',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _tinta),
+              ),
+              const Text(
+                'Recortar por la línea punteada y pegar en cada pieza',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: _tinta2),
+              ),
+              const SizedBox(height: 10),
+              for (final item in stickers) ...[
+                _StickerRecortable(item: item),
+                const _Guiones(),
+              ],
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Réplica en pantalla del sticker recortable que va al pie del ticket.
+class _StickerRecortable extends StatelessWidget {
+  final StickerItem item;
+
+  const _StickerRecortable({required this.item});
+
+  static const Color _tinta = Color(0xFF111827);
+
+  @override
+  Widget build(BuildContext context) {
+    final pie = [item.fecha, if ((item.clienteTelefono ?? '').trim().isNotEmpty) item.clienteTelefono!.trim()];
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _tinta, width: 1.2),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.qr_code_2_rounded, size: 76, color: _tinta),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.ordenCodigo,
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _tinta),
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: _tinta, borderRadius: BorderRadius.circular(4)),
+                  child: Text(
+                    item.codigo,
+                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  item.subtitulo,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _tinta),
+                ),
+                Text(
+                  item.clienteNombre,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                ),
+                Text(
+                  pie.join(' · '),
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

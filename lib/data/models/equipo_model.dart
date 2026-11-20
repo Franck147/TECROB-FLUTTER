@@ -10,6 +10,7 @@ class EquipoModel {
   final String? desperfecto;
   final String? descripcionGeneral;
   final String? accesorios;
+  final String? especificaciones;
   final String? createdAt;
 
   EquipoModel({
@@ -22,6 +23,7 @@ class EquipoModel {
     this.desperfecto,
     this.descripcionGeneral,
     this.accesorios,
+    this.especificaciones,
     this.createdAt,
   });
 
@@ -45,6 +47,7 @@ class EquipoModel {
       desperfecto: json['desperfecto'] as String?,
       descripcionGeneral: json['descripcion_general'] as String?,
       accesorios: json['accesorios'] as String?,
+      especificaciones: json['especificaciones'] as String?,
       createdAt: json['created_at'] as String?,
     );
   }
@@ -60,6 +63,7 @@ class EquipoModel {
       if (desperfecto != null) 'desperfecto': desperfecto,
       if (descripcionGeneral != null) 'descripcion_general': descripcionGeneral,
       if (accesorios != null) 'accesorios': accesorios,
+      if (especificaciones != null) 'especificaciones': especificaciones,
       if (createdAt != null) 'created_at': createdAt,
     };
   }

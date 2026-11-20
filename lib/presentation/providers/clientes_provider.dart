@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/cliente_model.dart';
+import '../../data/models/orden_model.dart';
 import '../../data/repositories/cliente_repository.dart';
 import 'app_providers.dart';
 
@@ -95,6 +96,42 @@ class ClientesNotifier extends StateNotifier<ClientesState> {
   }
 }
 
-final clientesProvider = StateNotifierProvider<ClientesNotifier, ClientesState>((ref) {
+/// Órdenes registradas por cliente (todas, también las cerradas).
+Map<int, int> contarOrdenesPorCliente(Iterable<OrdenModel> ordenes) {
+  final conteo = <int, int>{};
+  for (final o in ordenes) {
+    final id = o.clienteId ?? o.cliente?.id;
+    if (id == null) continue;
+    conteo[id] = (conteo[id] ?? 0) + 1;
+  }
+  return conteo;
+}
+
+/// Clientes que han vuelto al taller: los que tienen al menos [minimo]
+/// órdenes, del que más órdenes tiene al que menos. A igual cantidad va
+/// primero el que vino más recientemente.
+List<ClienteModel> clientesFrecuentes(
+  List<ClienteModel> clientes,
+  Iterable<OrdenModel> ordenes, {
+  int minimo = 2,
+}) {
+  final conteo = contarOrdenesPorCliente(ordenes);
+  final ultimaVisita = <int, String>{};
+  for (final o in ordenes) {
+    final id = o.clienteId ?? o.cliente?.id;
+    final fecha = o.createdAt;
+    if (id == null || fecha == null) continue;
+    final previa = ultimaVisita[id];
+    if (previa == null || fecha.compareTo(previa) > 0) ultimaVisita[id] = fecha;
+  }
+  return clientes.where((c) => (conteo[c.id] ?? 0) >= minimo).toList()
+    ..sort((a, b) {
+      final porCantidad = (conteo[b.id] ?? 0).compareTo(conteo[a.id] ?? 0);
+      if (porCantidad != 0) return porCantidad;
+      return (ultimaVisita[b.id] ?? '').compareTo(ultimaVisita[a.id] ?? '');
+    });
+}
+
+final clientesProvider =StateNotifierProvider<ClientesNotifier, ClientesState>((ref) {
   return ClientesNotifier(ref.watch(clienteRepositoryProvider));
 });

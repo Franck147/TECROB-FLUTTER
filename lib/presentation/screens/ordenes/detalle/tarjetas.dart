@@ -298,6 +298,8 @@ class _TarjetaEquipo extends StatelessWidget {
           FilaDato(etiqueta: 'Marca y modelo', valor: equipo.nombreCompleto),
           if ((equipo.numeroSerie ?? '').trim().isNotEmpty)
             FilaDato(etiqueta: 'N° de serie', valor: equipo.numeroSerie!.trim()),
+          for (final (etiqueta, valor) in EspecificacionesPc.leer(equipo.especificaciones))
+            FilaDato(etiqueta: etiqueta, valor: valor),
           if (pin.isNotEmpty) FilaDato(etiqueta: 'PIN o clave', valor: pin),
           if (falla.isNotEmpty) ...[
             const SizedBox(height: 10),

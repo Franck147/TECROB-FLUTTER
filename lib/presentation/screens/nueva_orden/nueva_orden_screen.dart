@@ -324,6 +324,8 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
         if (_datos.serie.text.trim().isNotEmpty) 'numero_serie': _datos.serie.text.trim(),
         'desperfecto': _datos.desperfecto.text.trim(),
         if (descripcion.isNotEmpty) 'descripcion_general': descripcion,
+        if (_datos.especificacionesParaGuardar != null)
+          'especificaciones': _datos.especificacionesParaGuardar,
         if (_datos.accesorios.isNotEmpty) 'accesorios': _datos.accesorios.join(', '),
       };
 

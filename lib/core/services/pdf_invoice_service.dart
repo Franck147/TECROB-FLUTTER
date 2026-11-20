@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 
 import '../../data/models/orden_model.dart';
 import '../constants/app_constants.dart';
+import '../constants/especificaciones_pc.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/date_formatter.dart';
 import '../utils/status_helper.dart';
@@ -31,7 +32,9 @@ class PdfInvoiceService {
 
   // ── Generación ──
 
-  static Future<Uint8List> generarTicketBytes(OrdenModel orden) async {
+  /// Con [conStickers], al pie del ticket salen los stickers recortables del
+  /// equipo y de cada accesorio, todo en una sola impresión.
+  static Future<Uint8List> generarTicketBytes(OrdenModel orden, {bool conStickers = false}) async {
     final documento = pw.Document(
       title: 'Orden ${StickerLabelService.codigoOrden(orden)}',
       author: AppConstants.empresaRazonSocial,
@@ -41,7 +44,14 @@ class PdfInvoiceService {
     documento.addPage(
       pw.Page(
         pageFormat: formatoTicket,
-        build: (_) => _ticket(orden, logo),
+        build: (_) => pw.Column(
+          mainAxisSize: pw.MainAxisSize.min,
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            _ticket(orden, logo),
+            if (conStickers) ..._stickersRecortables(StickerLabelService.generarListaStickers(orden)),
+          ],
+        ),
       ),
     );
 
@@ -51,9 +61,9 @@ class PdfInvoiceService {
   // ── Imprimir y compartir ──
 
   /// Abre el diálogo de impresión del sistema con el ticket, listo para la
-  /// impresora térmica.
-  static Future<void> imprimirTicket(OrdenModel orden) async {
-    final bytes = await generarTicketBytes(orden);
+  /// impresora térmica. Por defecto lleva al pie los stickers recortables.
+  static Future<void> imprimirTicket(OrdenModel orden, {bool conStickers = true}) async {
+    final bytes = await generarTicketBytes(orden, conStickers: conStickers);
     await Printing.layoutPdf(
       name: 'Ticket_${StickerLabelService.codigoOrden(orden)}',
       format: formatoTicket,
@@ -150,6 +160,8 @@ class PdfInvoiceService {
         _fila('Tipo', equipo?.tipoFormateado ?? '—'),
         _fila('Marca / modelo', equipo?.nombreCompleto ?? '—'),
         if (_tieneTexto(equipo?.numeroSerie)) _fila('N° de serie', equipo!.numeroSerie!),
+        for (final (etiqueta, valor) in EspecificacionesPc.leer(equipo?.especificaciones))
+          _fila(etiqueta, valor),
         if (_tieneTexto(equipo?.descripcionGeneral)) ...[
           pw.SizedBox(height: 2),
           _parrafo('Estado al recibir: ${equipo!.descripcionGeneral!.trim()}'),
@@ -238,6 +250,104 @@ class PdfInvoiceService {
         _centrado('Conserve este ticket para retirar su equipo.', tamano: 7.5, negrita: true),
         _centrado('¡Gracias por su confianza!', tamano: 7),
       ],
+    );
+  }
+
+  // ── Stickers recortables al pie del ticket ──
+
+  /// Un sticker por fila, a lo ancho del rollo, separados por líneas
+  /// punteadas para recortarlos con tijera. Llevan el mismo QR que los
+  /// stickers de 50 × 30 mm, así que el escáner de la app los lee igual.
+  static List<pw.Widget> _stickersRecortables(List<StickerItem> items) {
+    if (items.isEmpty) return const [];
+    return [
+      pw.SizedBox(height: 10),
+      _lineaDeCorte(),
+      pw.SizedBox(height: 3),
+      _centrado('STICKERS DEL EQUIPO Y ACCESORIOS', tamano: 7.5, negrita: true),
+      _centrado('Recortar por la línea punteada y pegar en cada pieza', tamano: 6.5),
+      pw.SizedBox(height: 4),
+      for (final item in items) ...[
+        _stickerRecortable(item),
+        pw.SizedBox(height: 4),
+        _lineaDeCorte(),
+        pw.SizedBox(height: 4),
+      ],
+    ];
+  }
+
+  static pw.Widget _lineaDeCorte() {
+    return pw.Container(
+      height: 0,
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(
+          top: pw.BorderSide(color: PdfColors.black, width: 0.8, style: pw.BorderStyle.dashed),
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _stickerRecortable(StickerItem item) {
+    const ladoQr = 24 * _mm;
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(2 * _mm),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColors.black, width: 0.8),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: item.ordenCodigo,
+            width: ladoQr,
+            height: ladoQr,
+          ),
+          pw.SizedBox(width: 3 * _mm),
+          pw.Expanded(
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  item.ordenCodigo,
+                  maxLines: 1,
+                  style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 2),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                  decoration: const pw.BoxDecoration(
+                    color: PdfColors.black,
+                    borderRadius: pw.BorderRadius.all(pw.Radius.circular(2)),
+                  ),
+                  child: pw.Text(
+                    item.codigo,
+                    style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                  ),
+                ),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  item.subtitulo,
+                  maxLines: 2,
+                  overflow: pw.TextOverflow.clip,
+                  style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 1.5),
+                pw.Text(item.clienteNombre, maxLines: 1, style: const pw.TextStyle(fontSize: 7.5)),
+                pw.Text(
+                  [
+                    item.fecha,
+                    if (_tieneTexto(item.clienteTelefono)) item.clienteTelefono!.trim(),
+                  ].join(' · '),
+                  maxLines: 1,
+                  style: const pw.TextStyle(fontSize: 7),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

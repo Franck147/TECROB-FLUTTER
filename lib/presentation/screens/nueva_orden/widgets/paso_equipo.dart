@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/catalogo_equipos.dart';
+import '../../../../core/constants/especificaciones_pc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/status_helper.dart';
+import '../../../../core/utils/uppercase_formatter.dart';
 import '../../../widgets/campo_sugerencias.dart';
 import '../../../widgets/custom_text_field.dart';
 import '../../../widgets/escaner_codigo_screen.dart';
@@ -50,7 +52,7 @@ class PasoEquipo extends StatelessWidget {
 
     datos.serie.text = codigo.toUpperCase();
     onCambio();
-    if (context.mounted) mostrarAviso(context, 'N° de serie leído: $codigo', esExito: true);
+    if (context.mounted) mostrarAviso(context, 'N° de serie leído: ${codigo.toUpperCase()}', esExito: true);
   }
 
   @override
@@ -108,6 +110,7 @@ class PasoEquipo extends StatelessWidget {
                     label: 'Marca *',
                     hint: marcas.isEmpty ? 'Escribir' : 'Elegir',
                     opciones: marcas,
+                    soloMayusculas: true,
                     onChanged: (_) => onCambio(),
                     validator: (valor) =>
                         (valor == null || valor.trim().isEmpty) ? 'Ingresa la marca' : null,
@@ -120,17 +123,23 @@ class PasoEquipo extends StatelessWidget {
                     label: 'Modelo',
                     hint: modelos.isEmpty ? 'Opcional' : 'Elegir',
                     opciones: modelos,
+                    soloMayusculas: true,
                     onChanged: (_) => onCambio(),
                   ),
                 ),
               ],
             ),
+            if (EspecificacionesPc.aplica(datos.tipoEquipo)) ...[
+              const SizedBox(height: 14),
+              _BloqueEspecificaciones(specs: datos.especificaciones, onCambio: onCambio),
+            ],
             const SizedBox(height: 14),
             CustomTextField(
               controller: datos.serie,
               label: 'N° de serie',
               hint: EscanerCodigoScreen.disponible ? 'Escríbelo o léelo con la cámara' : 'Opcional',
               textCapitalization: TextCapitalization.characters,
+              inputFormatters: const [UpperCaseTextFormatter()],
               prefixIcon: Icons.qr_code_2_rounded,
               suffixIcon: EscanerCodigoScreen.disponible
                   ? IconButton(
@@ -150,7 +159,8 @@ class PasoEquipo extends StatelessWidget {
               controller: datos.desperfecto,
               label: 'Falla reportada por el cliente *',
               hint: 'Describe con las palabras del cliente...',
-              textCapitalization: TextCapitalization.sentences,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: const [UpperCaseTextFormatter()],
               maxLines: 3,
               onChanged: (_) => onCambio(),
               validator: (valor) => (valor == null || valor.trim().isEmpty)
@@ -169,13 +179,16 @@ class PasoEquipo extends StatelessWidget {
                     label: 'PIN o contraseña del equipo',
                     hint: 'Necesaria para poder probarlo',
                     prefixIcon: Icons.password_rounded,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: const [UpperCaseTextFormatter()],
                   ),
                   const SizedBox(height: 14),
                   CustomTextField(
                     controller: datos.descripcion,
                     label: 'Observaciones de recepción',
                     hint: 'Ej. Carcasa rayada, falta una tecla...',
-                    textCapitalization: TextCapitalization.sentences,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: const [UpperCaseTextFormatter()],
                     maxLines: 3,
                   ),
                 ],
@@ -184,6 +197,208 @@ class PasoEquipo extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Procesador, memoria RAM y almacenamiento de una PC o laptop. Todo es
+/// opcional y lo elegido sale en el ticket.
+class _BloqueEspecificaciones extends StatelessWidget {
+  final EspecificacionesPc specs;
+  final VoidCallback onCambio;
+
+  const _BloqueEspecificaciones({required this.specs, required this.onCambio});
+
+  @override
+  Widget build(BuildContext context) {
+    final gris = AppColors.textoSecundarioOf(context);
+    final gamas = EspecificacionesPc.procesadores[specs.familiaProcesador] ?? const <String>[];
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+      decoration: BoxDecoration(
+        color: AppColors.fondoCampoOf(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.fondoBordeOf(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.memory_rounded, size: 18, color: gris),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Especificaciones',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: gris),
+                ),
+              ),
+              Text('Opcional', style: TextStyle(fontSize: 12, color: AppColors.textoMutedOf(context))),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _Select(
+                  clave: 'familia-procesador',
+                  label: 'Procesador',
+                  valor: specs.familiaProcesador,
+                  opciones: EspecificacionesPc.procesadores.keys.toList(),
+                  onChanged: (v) {
+                    specs.cambiarFamilia(v);
+                    onCambio();
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _Select(
+                  clave: 'gama-procesador-${specs.familiaProcesador}',
+                  label: 'Gama',
+                  valor: specs.gamaProcesador,
+                  opciones: gamas,
+                  habilitado: gamas.isNotEmpty,
+                  onChanged: (v) {
+                    specs.gamaProcesador = v;
+                    onCambio();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _Select(
+                  clave: 'capacidad-ram',
+                  label: 'Memoria RAM',
+                  valor: specs.capacidadRam,
+                  opciones: EspecificacionesPc.capacidadesRam,
+                  onChanged: (v) {
+                    specs.capacidadRam = v;
+                    onCambio();
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _Select(
+                  clave: 'tipo-ram',
+                  label: 'Tipo de RAM',
+                  valor: specs.tipoRam,
+                  opciones: EspecificacionesPc.tiposRam,
+                  onChanged: (v) {
+                    specs.tipoRam = v;
+                    onCambio();
+                  },
+                ),
+              ),
+            ],
+          ),
+          for (var i = 0; i < specs.almacenamientos.length; i++) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _Select(
+                    clave: 'tipo-almacenamiento-$i',
+                    label: specs.almacenamientos.length > 1 ? 'Almacenamiento ${i + 1}' : 'Almacenamiento',
+                    valor: specs.almacenamientos[i].tipo,
+                    opciones: EspecificacionesPc.tiposAlmacenamiento,
+                    onChanged: (v) {
+                      specs.almacenamientos[i].tipo = v;
+                      onCambio();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _Select(
+                    clave: 'capacidad-almacenamiento-$i',
+                    label: 'Capacidad',
+                    valor: specs.almacenamientos[i].capacidad,
+                    opciones: EspecificacionesPc.capacidadesAlmacenamiento,
+                    onChanged: (v) {
+                      specs.almacenamientos[i].capacidad = v;
+                      onCambio();
+                    },
+                  ),
+                ),
+                if (i > 0)
+                  IconButton(
+                    tooltip: 'Quitar este almacenamiento',
+                    icon: Icon(Icons.close_rounded, size: 20, color: gris),
+                    onPressed: () {
+                      specs.quitarAlmacenamiento(i);
+                      onCambio();
+                    },
+                  ),
+              ],
+            ),
+          ],
+          if (specs.puedeAgregarAlmacenamiento) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('agregar-almacenamiento'),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Agregar segundo almacenamiento'),
+                onPressed: () {
+                  specs.agregarAlmacenamiento();
+                  onCambio();
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Select con una opción "Sin especificar" para deshacer la elección.
+class _Select extends StatelessWidget {
+  final String clave;
+  final String label;
+  final String? valor;
+  final List<String> opciones;
+  final bool habilitado;
+  final ValueChanged<String?> onChanged;
+
+  const _Select({
+    required this.clave,
+    required this.label,
+    required this.valor,
+    required this.opciones,
+    required this.onChanged,
+    this.habilitado = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = TextStyle(fontSize: 14, color: AppColors.textoPrincipalOf(context));
+    return DropdownButtonFormField<String>(
+      // La clave lleva el valor para que el select se rehaga si el valor
+      // cambia desde fuera (al limpiar el formulario o cambiar de familia).
+      key: ValueKey('$clave-$valor'),
+      initialValue: opciones.contains(valor) ? valor : null,
+      isExpanded: true,
+      dropdownColor: AppColors.fondoTarjetaOf(context),
+      decoration: InputDecoration(labelText: label, isDense: true),
+      hint: Text('Elegir', style: TextStyle(fontSize: 14, color: AppColors.textoMutedOf(context))),
+      items: [
+        DropdownMenuItem<String>(
+          value: null,
+          child: Text('Sin especificar', style: estilo.copyWith(color: AppColors.textoMutedOf(context))),
+        ),
+        for (final o in opciones)
+          DropdownMenuItem<String>(value: o, child: Text(o, style: estilo, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: habilitado ? onChanged : null,
     );
   }
 }

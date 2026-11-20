@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:tecrobsys/core/constants/catalogo_equipos.dart';
 import 'package:tecrobsys/core/theme/app_theme.dart';
+import 'package:tecrobsys/core/utils/uppercase_formatter.dart';
 import 'package:tecrobsys/presentation/screens/nueva_orden/nueva_orden_formulario.dart';
 import 'package:tecrobsys/presentation/screens/nueva_orden/widgets/paso_equipo.dart';
 
@@ -86,24 +87,24 @@ void main() {
           matching: find.byType(TextFormField),
         );
 
-    testWidgets('la marca se elige de la lista y el modelo se ajusta a ella', (tester) async {
+    testWidgets('la marca se elige de la lista y el modelo se ajusta a ella en mayúsculas', (tester) async {
       await abrir(tester);
 
       await tester.tap(campo('Marca *'));
       await tester.pumpAndSettle();
-      expect(find.text('Lenovo'), findsOneWidget);
-      expect(find.text('Epson'), findsNothing, reason: 'por defecto el tipo es laptop');
+      expect(find.text('LENOVO'), findsOneWidget);
+      expect(find.text('EPSON'), findsNothing, reason: 'por defecto el tipo es laptop');
 
-      await tester.tap(find.text('Lenovo'));
+      await tester.tap(find.text('LENOVO'));
       await tester.pumpAndSettle();
-      expect(datos.marca.text, 'Lenovo');
+      expect(datos.marca.text, 'LENOVO');
 
       await tester.tap(campo('Modelo'));
       await tester.pumpAndSettle();
-      expect(find.text('IdeaPad 3'), findsOneWidget);
-      await tester.tap(find.text('IdeaPad 3'));
+      expect(find.text('IDEAPAD 3'), findsOneWidget);
+      await tester.tap(find.text('IDEAPAD 3'));
       await tester.pumpAndSettle();
-      expect(datos.modelo.text, 'IdeaPad 3');
+      expect(datos.modelo.text, 'IDEAPAD 3');
     });
 
     testWidgets('al cambiar el tipo cambian las marcas sugeridas', (tester) async {
@@ -114,29 +115,71 @@ void main() {
       await tester.tap(campo('Marca *'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Epson'), findsOneWidget);
-      expect(find.text('Lenovo'), findsNothing);
+      expect(find.text('EPSON'), findsOneWidget);
+      expect(find.text('LENOVO'), findsNothing);
     });
 
-    testWidgets('al escribir se filtra la lista, y una marca nueva también vale', (tester) async {
+    testWidgets('al escribir se filtra la lista y se digita en mayúsculas', (tester) async {
       await abrir(tester);
 
       await tester.enterText(campo('Marca *'), 'as');
       await tester.pumpAndSettle();
-      expect(find.text('Asus'), findsOneWidget);
-      expect(find.text('Dell'), findsNothing);
+      expect(find.text('ASUS'), findsOneWidget);
+      expect(find.text('DELL'), findsNothing);
 
       await tester.enterText(campo('Marca *'), 'Marca Rara');
       await tester.pumpAndSettle();
-      expect(datos.marca.text, 'Marca Rara');
+      expect(datos.marca.text, 'MARCA RARA');
       expect(datos.claveFormEquipo.currentState!.validate(), isFalse,
           reason: 'aún falta la falla, pero la marca escrita a mano no da error');
       expect(find.text('Ingresa la marca'), findsNothing);
     });
 
+    testWidgets('la falla reportada y el número de serie se digitan en mayúsculas', (tester) async {
+      await abrir(tester);
+
+      await tester.enterText(campo('N° de serie'), 'sn12345abc');
+      await tester.pumpAndSettle();
+      expect(datos.serie.text, 'SN12345ABC');
+
+      await tester.enterText(campo('Falla reportada por el cliente *'), 'no da video se apaga');
+      await tester.pumpAndSettle();
+      expect(datos.desperfecto.text, 'NO DA VIDEO SE APAGA');
+    });
+
+    testWidgets('observaciones y PIN se digitan en mayúsculas', (tester) async {
+      await abrir(tester);
+
+      await tester.tap(find.text('PIN y observaciones'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(campo('PIN o contraseña del equipo'), 'admin123');
+      await tester.pumpAndSettle();
+      expect(datos.contrasena.text, 'ADMIN123');
+
+      await tester.enterText(campo('Observaciones de recepción'), 'pantalla con rayones');
+      await tester.pumpAndSettle();
+      expect(datos.descripcion.text, 'PANTALLA CON RAYONES');
+    });
+
     testWidgets('el N° de serie ofrece leerlo con la cámara', (tester) async {
       await abrir(tester);
       expect(find.byKey(const Key('leer-serie')), findsOneWidget);
+    });
+  });
+
+  group('UpperCaseTextFormatter', () {
+    test('convierte minúsculas y tildes a mayúsculas manteniendo el cursor', () {
+      const formatter = UpperCaseTextFormatter();
+      const anterior = TextEditingValue.empty;
+      const nuevo = TextEditingValue(
+        text: 'pantalla rota en la esquina',
+        selection: TextSelection.collapsed(offset: 27),
+      );
+
+      final resultado = formatter.formatEditUpdate(anterior, nuevo);
+      expect(resultado.text, 'PANTALLA ROTA EN LA ESQUINA');
+      expect(resultado.selection.baseOffset, 27);
     });
   });
 }

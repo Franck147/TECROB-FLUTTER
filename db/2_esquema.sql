@@ -83,7 +83,7 @@ create table if not exists public.orden (
   estado            text not null default 'pendiente'
                     check (estado in ('pendiente', 'diagnostico', 'en_progreso',
                                       'listo', 'entregado', 'cancelado',
-                                      'sin_reparacion')),
+                                      'laboratorio', 'sin_reparacion')),
   prioridad         text not null default 'normal'
                     check (prioridad in ('baja', 'normal', 'alta', 'urgente')),
   descuento         numeric(10,2) not null default 0 check (descuento >= 0),
@@ -110,6 +110,7 @@ create table if not exists public.equipo (
   desperfecto         text,
   descripcion_general text,
   accesorios          text,
+  especificaciones    text,          -- procesador, RAM y discos (PC y laptop)
   created_at          timestamptz not null default now()
 );
 
@@ -370,6 +371,41 @@ $$;
 revoke execute on function public.es_tecnico_activo() from public;
 grant execute on function public.es_tecnico_activo() to authenticated;
 
+-- Lo mismo, pero exige rol de administrador. Decide quién escribe la tabla
+-- tecnico y quién cambia el técnico de una orden.
+create or replace function public.es_administrador()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+      from tecnico
+     where auth_user_id = auth.uid()
+       and activo
+       and rol = 'administrador'
+  )
+$$;
+
+revoke execute on function public.es_administrador() from public, anon;
+grant execute on function public.es_administrador() to authenticated;
+
+-- Sólo un administrador pasa una orden a otro técnico. El editor SQL y la
+-- clave de servicio no traen usuario (auth.uid() es null) y quedan fuera.
+create or replace function public.validar_cambio_tecnico()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.tecnico_id is distinct from old.tecnico_id
+     and auth.uid() is not null
+     and not public.es_administrador() then
+    raise exception 'Solo un administrador puede cambiar el técnico de una orden'
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists trg_orden_cambio_tecnico on public.orden;
+create trigger trg_orden_cambio_tecnico
+  before update of tecnico_id on public.orden
+  for each row execute function public.validar_cambio_tecnico();
+
 alter table public.tecnico           enable row level security;
 alter table public.cliente           enable row level security;
 alter table public.servicio_catalogo enable row level security;
@@ -383,7 +419,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['tecnico', 'cliente', 'servicio_catalogo', 'orden',
+  foreach t in array array['cliente', 'servicio_catalogo', 'orden',
                            'equipo', 'orden_servicio', 'pago', 'historial_estado'] loop
     execute format('drop policy if exists %1$s_de_tecnicos on public.%1$I', t);
     execute format($f$
@@ -394,6 +430,22 @@ begin
     $f$, t);
   end loop;
 end $$;
+
+-- La tabla tecnico: todos los técnicos activos la leen, sólo el
+-- administrador la escribe. Si cualquiera pudiera editarla, podría darse el
+-- rol de administrador.
+drop policy if exists tecnico_de_tecnicos on public.tecnico;
+drop policy if exists tecnico_lectura on public.tecnico;
+drop policy if exists tecnico_escritura_admin on public.tecnico;
+
+create policy tecnico_lectura on public.tecnico
+  for select to authenticated
+  using (public.es_tecnico_activo());
+
+create policy tecnico_escritura_admin on public.tecnico
+  for all to authenticated
+  using (public.es_administrador())
+  with check (public.es_administrador());
 
 -- ───────────────────────────────────────────────────────────────────────────
 -- 8. CREAR UNA ORDEN COMPLETA
@@ -467,7 +519,7 @@ begin
   -- 3. El equipo que se recibe.
   insert into equipo (
     orden_id, tipo, marca, modelo, numero_serie,
-    desperfecto, descripcion_general, accesorios
+    desperfecto, descripcion_general, accesorios, especificaciones
   )
   values (
     v_orden_id,
@@ -477,7 +529,8 @@ begin
     nullif(p_equipo->>'numero_serie', ''),
     nullif(p_equipo->>'desperfecto', ''),
     nullif(p_equipo->>'descripcion_general', ''),
-    nullif(p_equipo->>'accesorios', '')
+    nullif(p_equipo->>'accesorios', ''),
+    nullif(p_equipo->>'especificaciones', '')
   );
 
   -- 4. Las líneas de servicio, si las hay. Al insertarlas se recalcula el
@@ -523,6 +576,17 @@ grant execute on function public.crear_orden_completa(jsonb, jsonb, jsonb, jsonb
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+
+-- Las funciones de los disparadores no se llaman por la API: Supabase da
+-- EXECUTE a anon y authenticated sobre toda función nueva y, al ser
+-- SECURITY DEFINER, quedarían expuestas en /rest/v1/rpc/. Postgres no revisa
+-- EXECUTE al disparar, así que los disparadores siguen funcionando.
+revoke execute on function public.asignar_numero_orden()        from public, anon, authenticated;
+revoke execute on function public.orden_recalcular_importes()   from public, anon, authenticated;
+revoke execute on function public.tocar_orden()                 from public, anon, authenticated;
+revoke execute on function public.validar_pago()                from public, anon, authenticated;
+revoke execute on function public.registrar_historial_estado()  from public, anon, authenticated;
+revoke execute on function public.validar_cambio_tecnico()      from public, anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 alter default privileges in schema public

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/uppercase_formatter.dart';
 
 /// Campo de texto que despliega una lista de sugerencias, como un "select"
 /// en el que además se puede escribir.
@@ -18,6 +20,15 @@ class CampoSugerencias extends StatefulWidget {
   /// Se llama al escribir y al elegir una sugerencia.
   final ValueChanged<String>? onChanged;
 
+  /// Formateadores opcionales para la entrada de texto.
+  final List<TextInputFormatter>? inputFormatters;
+
+  /// Modo de capitalización para teclados en pantalla.
+  final TextCapitalization textCapitalization;
+
+  /// Si es true, todo lo digitado o seleccionado se fuerza a mayúsculas.
+  final bool soloMayusculas;
+
   const CampoSugerencias({
     super.key,
     required this.controller,
@@ -26,6 +37,9 @@ class CampoSugerencias extends StatefulWidget {
     this.hint,
     this.validator,
     this.onChanged,
+    this.inputFormatters,
+    this.textCapitalization = TextCapitalization.words,
+    this.soloMayusculas = false,
   });
 
   @override
@@ -84,12 +98,22 @@ class _CampoSugerenciasState extends State<CampoSugerencias> {
             textEditingController: widget.controller,
             focusNode: _foco,
             optionsBuilder: _filtrar,
-            onSelected: (opcion) => widget.onChanged?.call(opcion),
+            displayStringForOption: (opcion) =>
+                widget.soloMayusculas ? opcion.toUpperCase() : opcion,
+            onSelected: (opcion) => widget.onChanged?.call(
+              widget.soloMayusculas ? opcion.toUpperCase() : opcion,
+            ),
             fieldViewBuilder: (context, controlador, foco, alEnviar) {
               return TextFormField(
                 controller: controlador,
                 focusNode: foco,
-                textCapitalization: TextCapitalization.words,
+                textCapitalization: widget.soloMayusculas
+                    ? TextCapitalization.characters
+                    : widget.textCapitalization,
+                inputFormatters: [
+                  if (widget.soloMayusculas) const UpperCaseTextFormatter(),
+                  ...?widget.inputFormatters,
+                ],
                 textInputAction: TextInputAction.next,
                 validator: widget.validator,
                 onChanged: widget.onChanged,
@@ -142,7 +166,7 @@ class _CampoSugerenciasState extends State<CampoSugerencias> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      opcion,
+                                      widget.soloMayusculas ? opcion.toUpperCase() : opcion,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
