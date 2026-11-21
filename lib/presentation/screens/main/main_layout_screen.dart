@@ -7,6 +7,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/clientes_provider.dart';
+import '../../widgets/aviso_conexion.dart';
 import '../../widgets/create_service_dialog.dart';
 import '../../widgets/ui_kit.dart';
 import '../clientes/clientes_screen.dart';
@@ -102,8 +104,29 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
     ref.read(dashboardProvider.notifier).cargarDatos();
   }
 
+  void _recargarTodo() {
+    if (ref.read(authProvider).tecnico == null) return;
+    _recargarDatos();
+    ref.read(catalogoProvider.notifier).cargarServicios();
+    if (ref.read(clientesProvider).cargado) ref.read(clientesProvider.notifier).cargar();
+  }
+
   Future<void> _abrirNuevaOrden() async {
     _cerrarDial();
+    // El número de orden lo da el servidor y va impreso en el ticket y el
+    // sticker: sin internet no hay cómo crearla. Se avisa antes de que el
+    // técnico llene todo el formulario.
+    final offline = ref.read(servicioOfflineProvider);
+    if (!offline.enLinea && !await offline.comprobarConexion()) {
+      if (!mounted) return;
+      mostrarAviso(
+        context,
+        'Sin conexión: las órdenes nuevas necesitan internet para recibir su número.',
+        esError: true,
+      );
+      return;
+    }
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -165,10 +188,20 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
     final inferior =
         (ancho ? 0.0 : _altoBarra) + MediaQuery.paddingOf(context).bottom;
 
-    final Widget pestanas = IndexedStack(
-      index: _currentIndex,
-      sizing: StackFit.expand,
-      children: pantallas,
+    final Widget pestanas = AvisoConexion(
+      bajoBarraDeEstado: true,
+      child: IndexedStack(
+        index: _currentIndex,
+        sizing: StackFit.expand,
+        children: pantallas,
+      ),
+    );
+
+    // Al subir los cambios hechos sin conexión, o al volver internet, se
+    // recargan las listas con los datos del servidor.
+    ref.listen<int>(
+      servicioOfflineProvider.select((s) => s.version),
+      (_, __) => _recargarTodo(),
     );
 
     return PopScope(

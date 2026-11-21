@@ -1,20 +1,40 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/offline/servicio_offline.dart';
 import '../models/tecnico_model.dart';
 
 class TecnicoRepository {
   final SupabaseClient _supabase;
+  final ServicioOffline _offline;
 
-  TecnicoRepository(this._supabase);
+  TecnicoRepository(SupabaseClient supabase, [ServicioOffline? offline])
+      : _supabase = supabase,
+        _offline = offline ?? ServicioOffline(supabase: supabase);
 
-  Future<List<TecnicoModel>> listarTecnicos() async {
-    final response = await _supabase
-        .from('tecnico')
-        .select()
-        .eq('activo', true)
-        .order('nombre', ascending: true);
+  Future<List<TecnicoModel>> listarTecnicos() {
+    return _offline.leer(
+      remoto: () async {
+        final List<dynamic> response = await _supabase
+            .from('tecnico')
+            .select()
+            .eq('activo', true)
+            .order('nombre', ascending: true)
+            .retry(enabled: false);
+        await _offline.guardarCopia(CopiaLocal.tecnicos, response);
 
-    return (response as List).map((json) => TecnicoModel.fromJson(json)).toList();
+        return response
+            .map((json) => TecnicoModel.fromJson(json as Map<String, dynamic>))
+            .toList();
+      },
+      local: () async {
+        final copia = await _offline.leerCopia(CopiaLocal.tecnicos);
+        if (copia is! List) return null;
+        return [
+          for (final t in copia)
+            if (t is Map) TecnicoModel.fromJson(Map<String, dynamic>.from(t)),
+        ];
+      },
+    );
   }
 
   /// Crea la cuenta de acceso de un técnico nuevo.
@@ -37,26 +57,25 @@ class TecnicoRepository {
       ),
     );
     try {
-      return await temporal.auth.signUp(email: email, password: password);
+      return await _offline.soloEnLinea(
+        () => temporal.auth.signUp(email: email, password: password),
+      );
     } finally {
       await temporal.dispose();
     }
   }
 
   Future<TecnicoModel> crearTecnico(Map<String, dynamic> datos) async {
-    final response = await _supabase
-        .from('tecnico')
-        .insert(datos)
-        .select()
-        .single();
+    final response = await _offline.soloEnLinea(
+      () => _supabase.from('tecnico').insert(datos).select().single(),
+    );
 
     return TecnicoModel.fromJson(response);
   }
 
   Future<void> desactivarTecnico(int id) async {
-    await _supabase
-        .from('tecnico')
-        .update({'activo': false})
-        .eq('id', id);
+    await _offline.soloEnLinea(
+      () => _supabase.from('tecnico').update({'activo': false}).eq('id', id),
+    );
   }
 }

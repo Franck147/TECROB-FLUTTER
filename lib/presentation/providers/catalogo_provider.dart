@@ -65,7 +65,7 @@ class CatalogoNotifier extends StateNotifier<CatalogoState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al cargar catálogo: $e',
+        errorMessage: 'Error al cargar catálogo: ${mensajeDeError(e)}',
       );
     }
   }
@@ -113,7 +113,7 @@ class CatalogoNotifier extends StateNotifier<CatalogoState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al agregar servicio: $e',
+        errorMessage: 'Error al agregar servicio: ${mensajeDeError(e, accion: 'editar el catálogo')}',
       );
       return false;
     }
@@ -129,7 +129,7 @@ class CatalogoNotifier extends StateNotifier<CatalogoState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al actualizar servicio: $e',
+        errorMessage: 'Error al actualizar servicio: ${mensajeDeError(e, accion: 'editar el catálogo')}',
       );
       return false;
     }
@@ -145,7 +145,7 @@ class CatalogoNotifier extends StateNotifier<CatalogoState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al eliminar servicio: $e',
+        errorMessage: 'Error al eliminar servicio: ${mensajeDeError(e, accion: 'editar el catálogo')}',
       );
       return false;
     }

@@ -19,11 +19,20 @@ class MasScreen extends ConsumerWidget {
   static const List<ThemeMode> _modos = [ThemeMode.light, ThemeMode.dark, ThemeMode.system];
 
   Future<void> _confirmarCerrarSesion(BuildContext context, WidgetRef ref) async {
+    // Lo hecho sin conexión vive sólo en este equipo y se borra al salir.
+    final pendientes = ref.read(servicioOfflineProvider).pendientes.length;
     final confirmado = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Cerrar sesión'),
-        content: const Text('¿Seguro que quieres salir de TecrobSys en este dispositivo?'),
+        content: Text(
+          pendientes == 0
+              ? '¿Seguro que quieres salir de TecrobSys en este dispositivo?'
+              : 'Tienes $pendientes ${pendientes == 1 ? 'cambio hecho' : 'cambios hechos'} '
+                  'sin conexión que todavía no se subieron. Si cierras sesión ahora '
+                  '${pendientes == 1 ? 'se perderá' : 'se perderán'}.\n\n'
+                  'Espera a tener internet para que se suban solos.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -35,7 +44,7 @@ class MasScreen extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppColors.errorOf(ctx)),
-            child: const Text('Cerrar sesión'),
+            child: Text(pendientes == 0 ? 'Cerrar sesión' : 'Salir y perderlos'),
           ),
         ],
       ),

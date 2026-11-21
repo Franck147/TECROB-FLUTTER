@@ -76,7 +76,7 @@ class OrdenesNotifier extends StateNotifier<OrdenesState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al cargar órdenes: $e',
+        errorMessage: 'Error al cargar órdenes: ${mensajeDeError(e)}',
       );
     }
   }

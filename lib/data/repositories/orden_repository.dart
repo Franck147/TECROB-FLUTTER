@@ -1,12 +1,18 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/offline/operacion_pendiente.dart';
+import '../../core/offline/servicio_offline.dart';
 import '../models/orden_model.dart';
-import '../models/pago_model.dart';
 import '../models/servicio_catalogo_model.dart';
 
 class OrdenRepository {
   final SupabaseClient _supabase;
+  final ServicioOffline _offline;
 
-  OrdenRepository(this._supabase);
+  /// Sin [offline] la copia vive sólo en memoria; la app le pasa el de toda
+  /// la app.
+  OrdenRepository(SupabaseClient supabase, [ServicioOffline? offline])
+      : _supabase = supabase,
+        _offline = offline ?? ServicioOffline(supabase: supabase);
 
   static const String _selectQueryCompleta = '''
     *,
@@ -18,49 +24,93 @@ class OrdenRepository {
     historial_estado (*)
   ''';
 
+  /// Las órdenes guardadas en el equipo, tal como llegaron del servidor (con
+  /// los cambios hechos sin conexión ya aplicados).
+  Future<List<Map<String, dynamic>>?> _copiaDeOrdenes() async {
+    final copia = await _offline.leerCopia(CopiaLocal.ordenes);
+    if (copia is! List) return null;
+    return [for (final o in copia) if (o is Map) Map<String, dynamic>.from(o)];
+  }
+
   Future<List<OrdenModel>> listarOrdenes({
     String? estado,
     int? limit,
-  }) async {
-    var query = _supabase.from('orden').select(_selectQueryCompleta);
+  }) {
+    return _offline.leer(
+      remoto: () async {
+        var query = _supabase.from('orden').select(_selectQueryCompleta);
 
-    if (estado != null && estado.isNotEmpty) {
-      query = query.eq('estado', estado);
-    }
+        if (estado != null && estado.isNotEmpty) {
+          query = query.eq('estado', estado);
+        }
 
-    var orderQuery = query.order('created_at', ascending: false);
+        final orderQuery = query.order('created_at', ascending: false);
+        final List<dynamic> response = limit != null
+            ? await orderQuery.limit(limit).retry(enabled: false)
+            : await orderQuery.retry(enabled: false);
 
-    if (limit != null) {
-      final response = await orderQuery.limit(limit);
-      return (response as List).map((json) => OrdenModel.fromJson(json)).toList();
-    }
-
-    final response = await orderQuery;
-    return (response as List).map((json) => OrdenModel.fromJson(json)).toList();
+        // Sólo la lista completa sirve de copia: una filtrada la recortaría.
+        if ((estado == null || estado.isEmpty) && limit == null) {
+          await _offline.guardarCopia(CopiaLocal.ordenes, response);
+        }
+        return response
+            .map((json) => OrdenModel.fromJson(json as Map<String, dynamic>))
+            .toList();
+      },
+      local: () async {
+        final copia = await _copiaDeOrdenes();
+        if (copia == null) return null;
+        var ordenes = copia.map(OrdenModel.fromJson);
+        if (estado != null && estado.isNotEmpty) {
+          ordenes = ordenes.where((o) => o.estado == estado);
+        }
+        if (limit != null) ordenes = ordenes.take(limit);
+        return ordenes.toList();
+      },
+    );
   }
 
   /// La orden con ese número ("ORD-0021"), para abrirla al escanear su QR.
-  Future<OrdenModel?> obtenerOrdenPorNumero(String numeroOrden) async {
-    final response = await _supabase
-        .from('orden')
-        .select(_selectQueryCompleta)
-        .eq('numero_orden', numeroOrden)
-        .maybeSingle();
-
-    return response == null ? null : OrdenModel.fromJson(response);
+  Future<OrdenModel?> obtenerOrdenPorNumero(String numeroOrden) {
+    return _buscarUna(
+      filtrar: (q) => q.eq('numero_orden', numeroOrden),
+      coincide: (o) => o['numero_orden'] == numeroOrden,
+    );
   }
 
-  Future<OrdenModel?> obtenerOrdenPorId(int id) async {
-    final response = await _supabase
-        .from('orden')
-        .select(_selectQueryCompleta)
-        .eq('id', id)
-        .maybeSingle();
+  Future<OrdenModel?> obtenerOrdenPorId(int id) {
+    return _buscarUna(
+      filtrar: (q) => q.eq('id', id),
+      coincide: (o) => o['id'] == id,
+    );
+  }
 
-    if (response != null) {
-      return OrdenModel.fromJson(response);
-    }
-    return null;
+  Future<OrdenModel?> _buscarUna({
+    required PostgrestFilterBuilder<PostgrestList> Function(
+            PostgrestFilterBuilder<PostgrestList> query)
+        filtrar,
+    required bool Function(Map<String, dynamic> orden) coincide,
+  }) async {
+    final json = await _offline.leer<Map<String, dynamic>?>(
+      remoto: () async {
+        final response = await filtrar(
+          _supabase.from('orden').select(_selectQueryCompleta),
+        ).maybeSingle().retry(enabled: false);
+        if (response != null) await _offline.actualizarOrdenEnCopia(response);
+        return response;
+      },
+      local: () async {
+        final copia = await _copiaDeOrdenes();
+        if (copia == null) return null;
+        for (final o in copia) {
+          if (coincide(o)) return o;
+        }
+        // Hay copia pero la orden no está en ella.
+        throw const _NoEstaEnLaCopia();
+      },
+    ).catchError((Object _) => null, test: (e) => e is _NoEstaEnLaCopia);
+
+    return json == null ? null : OrdenModel.fromJson(json);
   }
 
   /// Crea cliente, orden, equipo, servicios y adelanto en una sola transacción.
@@ -68,6 +118,8 @@ class OrdenRepository {
   /// El cliente entra en la misma llamada a propósito: cuando se guardaba antes
   /// desde la app, un fallo al crear la orden dejaba el cliente suelto en la
   /// base.
+  ///
+  /// Necesita internet: el número de orden lo pone el servidor.
   Future<OrdenModel> crearOrdenCompleta({
     required Map<String, dynamic> datosCliente,
     required Map<String, dynamic> datosOrden,
@@ -85,14 +137,16 @@ class OrdenRepository {
             })
         .toList();
 
-    final resultado = await _supabase.rpc(
-      'crear_orden_completa',
-      params: {
-        'p_cliente': datosCliente,
-        'p_orden': datosOrden,
-        'p_equipo': datosEquipo,
-        'p_servicios': serviciosPayload,
-      },
+    final resultado = await _offline.soloEnLinea(
+      () => _supabase.rpc(
+        'crear_orden_completa',
+        params: {
+          'p_cliente': datosCliente,
+          'p_orden': datosOrden,
+          'p_equipo': datosEquipo,
+          'p_servicios': serviciosPayload,
+        },
+      ),
     );
 
     final int ordenId = resultado is int
@@ -108,38 +162,55 @@ class OrdenRepository {
   ///
   /// El historial y la fecha de actualización los escribe la base con sus
   /// propios disparadores, para que ninguna ruta de escritura pueda saltárselos.
-  Future<void> actualizarEstado(int ordenId, String nuevoEstado) async {
-    await _supabase
-        .from('orden')
-        .update({'estado': nuevoEstado})
-        .eq('id', ordenId);
+  /// [estadoPrevio] sirve para detectar, al subir un cambio hecho sin
+  /// conexión, si otra persona movió la orden mientras tanto.
+  Future<Guardado> actualizarEstado(
+    int ordenId,
+    String nuevoEstado, {
+    String? estadoPrevio,
+    String? numeroOrden,
+  }) {
+    return _offline.guardar(OperacionPendiente.estadoOrden(
+      ordenId: ordenId,
+      estado: nuevoEstado,
+      estadoPrevio: estadoPrevio,
+      numeroOrden: numeroOrden,
+    ));
   }
 
   /// Corrige los datos comerciales de una orden ya creada: prioridad, plazo,
   /// descuento y observaciones. Los importes los recalcula la base.
-  Future<void> actualizarOrden(int ordenId, Map<String, dynamic> cambios) async {
-    if (cambios.isEmpty) return;
+  Future<Guardado> actualizarOrden(
+    int ordenId,
+    Map<String, dynamic> cambios, {
+    String? numeroOrden,
+  }) async {
+    if (cambios.isEmpty) return Guardado.enServidor;
 
-    await _supabase.from('orden').update(cambios).eq('id', ordenId);
+    return _offline.guardar(OperacionPendiente.editarOrden(
+      ordenId: ordenId,
+      cambios: cambios,
+      numeroOrden: numeroOrden,
+    ));
   }
 
-  Future<PagoModel> registrarPago({
+  Future<Guardado> registrarPago({
     required int ordenId,
     required double monto,
     required String metodo,
     String? nota,
-  }) async {
-    final response = await _supabase
-        .from('pago')
-        .insert({
-          'orden_id': ordenId,
-          'monto': monto,
-          'metodo': metodo,
-          if (nota != null && nota.isNotEmpty) 'nota': nota,
-        })
-        .select()
-        .single();
-
-    return PagoModel.fromJson(response);
+    String? numeroOrden,
+  }) {
+    return _offline.guardar(OperacionPendiente.pago(
+      ordenId: ordenId,
+      monto: monto,
+      metodo: metodo,
+      nota: nota,
+      numeroOrden: numeroOrden,
+    ));
   }
+}
+
+class _NoEstaEnLaCopia implements Exception {
+  const _NoEstaEnLaCopia();
 }

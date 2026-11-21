@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_constants.dart';
+import 'core/offline/almacen_local.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/providers/app_providers.dart';
 import 'presentation/screens/auth/login_screen.dart';
@@ -27,9 +28,20 @@ Future<void> main() async {
     publishableKey: AppConstants.supabaseAnonKey,
   );
 
+  // Copia local y cola de cambios para trabajar sin internet. Se carga antes
+  // de abrir la app para que la primera pantalla ya tenga los datos guardados.
+  final offline = ServicioOffline(
+    supabase: Supabase.instance.client,
+    almacen: await AlmacenLocal.abrir(),
+  );
+  await offline.iniciar();
+
   runApp(
-    const ProviderScope(
-      child: TecrobSysApp(),
+    ProviderScope(
+      overrides: [
+        servicioOfflineProvider.overrideWith((ref) => offline),
+      ],
+      child: const TecrobSysApp(),
     ),
   );
 }

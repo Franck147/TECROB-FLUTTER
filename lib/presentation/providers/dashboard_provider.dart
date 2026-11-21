@@ -191,7 +191,7 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al cargar dashboard: $e',
+        errorMessage: 'Error al cargar el inicio: ${mensajeDeError(e)}',
       );
     }
   }

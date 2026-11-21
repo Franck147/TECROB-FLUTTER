@@ -345,7 +345,12 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
       });
       _mostrarExito(orden);
     } catch (e) {
-      if (mounted) _avisar('No se pudo guardar la orden: $e', esError: true);
+      if (mounted) {
+        _avisar(
+          'No se pudo guardar la orden: ${mensajeDeError(e, accion: 'guardar una orden nueva')}',
+          esError: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _guardando = false);
     }

@@ -48,7 +48,7 @@ class ClientesNotifier extends StateNotifier<ClientesState> {
       state = state.copyWith(
         isLoading: false,
         cargado: true,
-        errorMessage: 'No se pudo cargar la lista de clientes: $e',
+        errorMessage: 'No se pudo cargar la lista de clientes: ${mensajeDeError(e)}',
       );
     }
   }
@@ -62,7 +62,10 @@ class ClientesNotifier extends StateNotifier<ClientesState> {
       state = state.copyWith(clientes: lista);
       return nuevo;
     } catch (e) {
-      state = state.copyWith(errorMessage: 'No se pudo crear el cliente: $e');
+      state = state.copyWith(
+        errorMessage:
+            'No se pudo crear el cliente: ${mensajeDeError(e, accion: 'registrar un cliente nuevo')}',
+      );
       return null;
     }
   }
@@ -70,7 +73,7 @@ class ClientesNotifier extends StateNotifier<ClientesState> {
   /// Corrige los datos de contacto de un cliente.
   Future<bool> actualizar(ClienteModel cliente, Map<String, dynamic> datos) async {
     try {
-      await _repo.actualizarCliente(cliente.id, datos);
+      await _repo.actualizarCliente(cliente.id, datos, nombreCliente: cliente.nombreCompleto);
       // Se arma entero y no con copyWith: un campo vaciado llega como null y
       // copyWith conservaría el valor anterior.
       final actualizado = ClienteModel(
@@ -90,7 +93,7 @@ class ClientesNotifier extends StateNotifier<ClientesState> {
       );
       return true;
     } catch (e) {
-      state = state.copyWith(errorMessage: 'No se pudo actualizar el cliente: $e');
+      state = state.copyWith(errorMessage: 'No se pudo actualizar el cliente: ${mensajeDeError(e)}');
       return false;
     }
   }
@@ -132,6 +135,6 @@ List<ClienteModel> clientesFrecuentes(
     });
 }
 
-final clientesProvider =StateNotifierProvider<ClientesNotifier, ClientesState>((ref) {
+final clientesProvider = StateNotifierProvider<ClientesNotifier, ClientesState>((ref) {
   return ClientesNotifier(ref.watch(clienteRepositoryProvider));
 });

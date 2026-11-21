@@ -55,3 +55,6 @@ app.*.map.json
 /tools/
 /tmp/
 .claude/
+
+# Paquete de Windows para distribuir
+/dist/

@@ -14,6 +14,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
+import '../../widgets/aviso_conexion.dart';
 import '../../widgets/change_status_dialog.dart';
 import '../../widgets/edit_orden_dialog.dart';
 import '../../widgets/imprimir_stickers_dialog.dart';
@@ -46,6 +47,12 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
 
   String? get _error => ref.read(detalleOrdenProvider(widget.ordenId)).errorMessage;
 
+  /// El aviso de éxito, con la advertencia de que se subirá después si el
+  /// cambio se guardó sin conexión.
+  String _exito(String texto) => ref.read(detalleOrdenProvider(widget.ordenId)).ultimoCambioEnCola
+      ? '$texto${DetalleOrdenNotifier.avisoSinConexion}'
+      : texto;
+
   // ── Estado ──
 
   Future<void> _cambiarEstado(OrdenModel orden) async {
@@ -63,7 +70,7 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     final telefono = orden.cliente?.telefono ?? '';
     mostrarAviso(
       context,
-      'Estado cambiado a ${StatusHelper.obtenerTexto(nuevo)}',
+      _exito('Estado cambiado a ${StatusHelper.obtenerTexto(nuevo)}'),
       esExito: true,
       accion: telefono.isEmpty ? null : 'Avisar',
       onAccion: () => WhatsappService.enviarNotificacionEstado(
@@ -154,7 +161,7 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     if (!mounted) return;
     if (ok) {
       HapticFeedback.mediumImpact();
-      mostrarAviso(context, 'Orden entregada', esExito: true);
+      mostrarAviso(context, _exito('Orden entregada'), esExito: true);
     } else {
       mostrarAviso(context, _error ?? 'No se pudo entregar la orden', esError: true);
     }
@@ -179,7 +186,7 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
       ),
     );
     if (pagado == true && mounted) {
-      mostrarAviso(context, 'Pago registrado', esExito: true);
+      mostrarAviso(context, _exito('Pago registrado'), esExito: true);
     }
   }
 
@@ -190,7 +197,7 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
         orden: orden,
         onGuardar: (cambios) async {
           final ok = await _notifier.actualizarOrden(cambios);
-          if (mounted && ok) mostrarAviso(context, 'Orden actualizada', esExito: true);
+          if (mounted && ok) mostrarAviso(context, _exito('Orden actualizada'), esExito: true);
           return ok;
         },
       ),
@@ -248,7 +255,7 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     final ok = await _notifier.actualizarOrden({'tecnico_id': elegido});
     if (!mounted) return;
     if (ok) {
-      mostrarAviso(context, 'Técnico asignado', esExito: true);
+      mostrarAviso(context, _exito('Técnico asignado'), esExito: true);
     } else {
       mostrarAviso(
         context,
@@ -426,6 +433,12 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     final state = ref.watch(detalleOrdenProvider(widget.ordenId));
     final orden = state.orden;
 
+    // Al subir los cambios o volver la conexión, se trae la orden real.
+    ref.listen<int>(
+      servicioOfflineProvider.select((s) => s.version),
+      (_, __) => _notifier.cargarOrden(),
+    );
+
     return Scaffold(
       backgroundColor: AppColors.fondoPrincipalOf(context),
       appBar: BarraApp(
@@ -442,7 +455,9 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
             ),
         ],
       ),
-      body: orden == null
+      body: AvisoConexion(
+        ordenId: widget.ordenId,
+        child: orden == null
           ? (state.isLoading
               ? const Center(child: CircularProgressIndicator())
               : Center(
@@ -556,6 +571,7 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
                 ],
               ),
             ),
+      ),
       bottomNavigationBar: orden == null
           ? null
           : _BarraSaldo(

@@ -50,8 +50,11 @@ class AuthState {
 
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _authRepo;
+  final ServicioOffline _offline;
 
-  AuthNotifier(this._authRepo) : super(AuthState()) {
+  AuthNotifier(this._authRepo, [ServicioOffline? offline])
+      : _offline = offline ?? ServicioOffline(),
+        super(AuthState()) {
     checkInitialSession();
   }
 
@@ -131,13 +134,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// Cierra la sesión y borra del equipo la copia de datos y los cambios que
+  /// no se subieron: el próximo usuario no debe verlos ni heredarlos. La
+  /// pantalla avisa antes si hay cambios pendientes.
   Future<void> logout() async {
-    await _authRepo.logout();
+    try {
+      await _authRepo.logout();
+    } catch (e) {
+      // Sin conexión el servidor no se entera, pero la sesión del equipo
+      // igual se cierra.
+      debugPrint('Aviso al cerrar sesión: $e');
+    }
+    await _offline.borrarTodo();
     state = AuthState();
   }
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final authRepo = ref.watch(authRepositoryProvider);
-  return AuthNotifier(authRepo);
+  return AuthNotifier(authRepo, ref.watch(servicioOfflineProvider.notifier));
 });

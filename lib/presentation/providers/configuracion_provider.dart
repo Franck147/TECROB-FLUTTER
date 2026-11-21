@@ -48,7 +48,7 @@ class ConfiguracionNotifier extends StateNotifier<ConfiguracionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al cargar técnicos: $e',
+        errorMessage: 'Error al cargar técnicos: ${mensajeDeError(e)}',
       );
     }
   }
@@ -88,7 +88,7 @@ class ConfiguracionNotifier extends StateNotifier<ConfiguracionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al crear técnico: $e',
+        errorMessage: 'Error al crear técnico: ${mensajeDeError(e, accion: 'crear un técnico')}',
       );
       return false;
     }
@@ -104,7 +104,7 @@ class ConfiguracionNotifier extends StateNotifier<ConfiguracionState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Error al desactivar técnico: $e',
+        errorMessage: 'Error al desactivar técnico: ${mensajeDeError(e, accion: 'desactivar un técnico')}',
       );
       return false;
     }

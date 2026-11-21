@@ -126,19 +126,26 @@ class _RepoFalso extends OrdenRepository {
   }
 
   @override
-  Future<void> actualizarEstado(int ordenId, String nuevoEstado) async {
+  Future<Guardado> actualizarEstado(
+    int ordenId,
+    String nuevoEstado, {
+    String? estadoPrevio,
+    String? numeroOrden,
+  }) async {
     estadosEscritos.add(nuevoEstado);
+    return Guardado.enServidor;
   }
 
   @override
-  Future<PagoModel> registrarPago({
+  Future<Guardado> registrarPago({
     required int ordenId,
     required double monto,
     required String metodo,
     String? nota,
+    String? numeroOrden,
   }) async {
     pagosEscritos.add(monto);
-    return PagoModel(id: 99, ordenId: ordenId, monto: monto, metodo: metodo);
+    return Guardado.enServidor;
   }
 }
 
