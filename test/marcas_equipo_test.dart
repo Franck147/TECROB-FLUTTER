@@ -53,6 +53,80 @@ void main() {
         }
       }
     });
+
+    test('cada tipo de equipo tiene fallas comunes y la impresora incluye cabezal', () {
+      for (final tipo in _tipos) {
+        final fallas = CatalogoEquipos.fallasComunes(tipo);
+        expect(fallas, isNotEmpty, reason: tipo);
+      }
+      expect(
+        CatalogoEquipos.fallasComunes('impresora').any((f) => f.toLowerCase().contains('cabezal')),
+        isTrue,
+      );
+    });
+
+    test('los servicios del catálogo se filtran según el tipo de equipo', () {
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Limpieza de cabezales',
+          categoria: 'mantenimiento',
+          tipoEquipo: 'impresora',
+        ),
+        isTrue,
+      );
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Limpieza de cabezales',
+          categoria: 'mantenimiento',
+          tipoEquipo: 'laptop',
+        ),
+        isFalse,
+      );
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Cambio de teclado',
+          categoria: 'repuesto',
+          tipoEquipo: 'laptop',
+        ),
+        isTrue,
+      );
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Cambio de teclado',
+          categoria: 'repuesto',
+          tipoEquipo: 'impresora',
+        ),
+        isFalse,
+      );
+      // Servicios universales aplican a cualquier equipo.
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Diagnóstico general',
+          categoria: 'diagnostico',
+          tipoEquipo: 'impresora',
+        ),
+        isTrue,
+      );
+      // Si tiene tipo_equipo explícito en la base, se respeta.
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Servicio especial',
+          categoria: 'otro',
+          tipoEquipoServicio: 'parlante',
+          tipoEquipo: 'laptop',
+        ),
+        isFalse,
+      );
+      expect(
+        CatalogoEquipos.servicioAplicaA(
+          nombre: 'Servicio especial',
+          categoria: 'otro',
+          tipoEquipoServicio: 'parlante',
+          tipoEquipo: 'parlante',
+        ),
+        isTrue,
+      );
+    });
   });
 
   group('paso de equipo', () {
@@ -150,14 +224,20 @@ void main() {
     testWidgets('observaciones y PIN se digitan en mayúsculas', (tester) async {
       await abrir(tester);
 
-      await tester.tap(find.text('PIN y observaciones'));
+      final plegable = find.text('PIN y observaciones');
+      await tester.ensureVisible(plegable);
+      await tester.tap(plegable);
       await tester.pumpAndSettle();
 
-      await tester.enterText(campo('PIN o contraseña del equipo'), 'admin123');
+      final campoPin = campo('PIN o contraseña del equipo');
+      await tester.ensureVisible(campoPin);
+      await tester.enterText(campoPin, 'admin123');
       await tester.pumpAndSettle();
       expect(datos.contrasena.text, 'ADMIN123');
 
-      await tester.enterText(campo('Observaciones de recepción'), 'pantalla con rayones');
+      final campoObs = campo('Observaciones de recepción');
+      await tester.ensureVisible(campoObs);
+      await tester.enterText(campoObs, 'pantalla con rayones');
       await tester.pumpAndSettle();
       expect(datos.descripcion.text, 'PANTALLA CON RAYONES');
     });
@@ -165,6 +245,90 @@ void main() {
     testWidgets('el N° de serie ofrece leerlo con la cámara', (tester) async {
       await abrir(tester);
       expect(find.byKey(const Key('leer-serie')), findsOneWidget);
+    });
+
+    testWidgets('las fallas comunes cambian con el tipo y se agregan al tocar el chip',
+        (tester) async {
+      await abrir(tester);
+
+      await tester.tap(find.text('Impresora'));
+      await tester.pumpAndSettle();
+
+      final chipCabezal = find.text('Cabezal tapado o dañado');
+      expect(chipCabezal, findsOneWidget);
+      await tester.ensureVisible(chipCabezal);
+      await tester.tap(chipCabezal);
+      await tester.pumpAndSettle();
+
+      expect(datos.desperfecto.text, 'CABEZAL TAPADO O DAÑADO');
+
+      // Volver a tocarlo lo retira.
+      await tester.tap(chipCabezal);
+      await tester.pumpAndSettle();
+      expect(datos.desperfecto.text, isEmpty);
+    });
+
+    testWidgets('al cambiar de tipo se limpian los campos y se actualizan las sugerencias',
+        (tester) async {
+      await abrir(tester);
+
+      // Elige Parlante, selecciona SONY y escribe una falla.
+      await tester.tap(find.text('Parlante'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(campo('Marca *'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('SONY').last);
+      await tester.pumpAndSettle();
+      expect(datos.marca.text, 'SONY');
+
+      await tester.enterText(campo('Falla reportada por el cliente *'), 'no carga');
+      await tester.pumpAndSettle();
+
+      // Cambia a Laptop: los campos anteriores deben limpiarse y mostrar marcas de laptop.
+      await tester.tap(find.text('Laptop'));
+      await tester.pumpAndSettle();
+
+      expect(datos.marca.text, isEmpty);
+      expect(datos.modelo.text, isEmpty);
+      expect(datos.desperfecto.text, isEmpty);
+
+      await tester.tap(campo('Marca *'));
+      await tester.pumpAndSettle();
+      expect(find.text('LENOVO'), findsOneWidget);
+      expect(find.text('HP'), findsOneWidget);
+      expect(find.text('JBL'), findsNothing);
+      expect(find.text('BOSE'), findsNothing);
+    });
+
+    testWidgets(
+        'si Marca tenía foco y lista abierta al cambiar de tipo, se limpia y cierra la lista anterior',
+        (tester) async {
+      await abrir(tester);
+
+      await tester.tap(find.text('Parlante'));
+      await tester.pumpAndSettle();
+
+      // Deja el foco activo en Marca con texto escrito y sugerencias abiertas.
+      await tester.tap(campo('Marca *'));
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Marca *'), 'SONY');
+      await tester.pumpAndSettle();
+      expect(find.text('JBL'), findsOneWidget);
+      expect(find.text('BOSE'), findsOneWidget);
+
+      // Sin desenfocar manualmente, cambia a Laptop.
+      await tester.tap(find.text('Laptop'));
+      await tester.pumpAndSettle();
+
+      expect(datos.marca.text, isEmpty);
+      expect(find.text('SONY'), findsNothing);
+      expect(find.text('JBL'), findsNothing);
+      expect(find.text('BOSE'), findsNothing);
+
+      await tester.tap(campo('Marca *'));
+      await tester.pumpAndSettle();
+      expect(find.text('LENOVO'), findsOneWidget);
     });
   });
 

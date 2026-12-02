@@ -5,8 +5,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/clientes_provider.dart';
 import '../../widgets/ui_kit.dart';
-import '../auth/login_screen.dart';
 import '../catalogo/catalogo_screen.dart';
 import '../configuracion/configuracion_screen.dart';
 import '../tecnicos/tecnicos_screen.dart';
@@ -52,11 +52,13 @@ class MasScreen extends ConsumerWidget {
 
     if (confirmado != true) return;
     await ref.read(authProvider.notifier).logout();
+    ref.invalidate(ordenesProvider);
+    ref.invalidate(dashboardProvider);
+    ref.invalidate(clientesProvider);
+    ref.invalidate(catalogoProvider);
+    ref.invalidate(configuracionProvider);
     if (!context.mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override

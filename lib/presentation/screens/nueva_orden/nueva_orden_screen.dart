@@ -12,6 +12,7 @@ import '../../providers/app_providers.dart';
 import '../../widgets/create_service_dialog.dart';
 import '../../widgets/imprimir_stickers_dialog.dart';
 import '../../widgets/orden_extras.dart';
+import '../../widgets/selector_servicios_sheet.dart';
 import '../../widgets/ui_kit.dart';
 import '../ordenes/detalle_orden_screen.dart';
 import 'nueva_orden_formulario.dart';
@@ -162,6 +163,7 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
   // ── Búsqueda de cliente por documento ──
 
   Future<void> _buscarDni(String dniIngresado) async {
+    if (_datos.buscandoDni) return;
     final dni = dniIngresado.replaceAll(RegExp(r'\D'), '').trim();
     if (dni.length != 8) {
       _avisar('El DNI debe tener exactamente 8 dígitos numéricos.');
@@ -184,8 +186,9 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
           _datos.clienteSeleccionado = existente;
           _datos.nombre.text = existente.nombre;
           _datos.apellido.text = existente.apellido ?? '';
-          if (existente.telefono != null && existente.telefono!.isNotEmpty) {
-            _datos.telefono.text = existente.telefono!;
+          final tel = existente.telefono?.trim() ?? '';
+          if (tel.isNotEmpty && tel.toLowerCase() != 'sin telefono') {
+            _datos.telefono.text = tel;
           }
           if (existente.email != null && existente.email!.isNotEmpty) {
             _datos.email.text = existente.email!;
@@ -199,8 +202,8 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
       debugPrint('Aviso: error buscando cliente en la base local: $e');
     }
 
-    // 2. Consulta a RENIEC a través de ApisPeru. Sin token no hay consulta, y
-    //    decir "no encontrado" haría creer que el DNI no existe.
+    // 2. Consulta de datos por DNI. Sin token no hay consulta, y decir "no
+    //    encontrado" haría creer que el DNI no existe.
     final servicioDni = ref.read(dniServiceProvider);
     if (!servicioDni.disponible) {
       if (!mounted) return;
@@ -208,8 +211,8 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
         _datos.buscandoDni = false;
         _datos.clienteSeleccionado = null;
         _datos.dniMensajeEsExito = false;
-        _datos.dniMensaje = 'La búsqueda en RENIEC está desactivada porque falta '
-            'el token de ApisPeru. Escribe los datos a mano.';
+        _datos.dniMensaje = 'La búsqueda automática de DNI está desactivada porque falta '
+            'el token. Escribe los datos a mano.';
       });
       return;
     }
@@ -226,11 +229,10 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
         _datos.nombre.text = nombres;
         _datos.apellido.text = datosDni!.apellidosCompletos;
         _datos.dniMensajeEsExito = true;
-        _datos.dniMensaje =
-            'Datos traídos de RENIEC: ${datosDni.nombreCompleto}. Falta el celular.';
+        _datos.dniMensaje = datosDni.nombreCompleto;
       } else {
         _datos.dniMensajeEsExito = false;
-        _datos.dniMensaje = 'DNI no encontrado en RENIEC. Escribe los datos a mano.';
+        _datos.dniMensaje = 'DNI no encontrado. Escribe los datos a mano.';
       }
     });
   }
@@ -238,10 +240,11 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
   // ── Catálogo de servicios ──
 
   Future<void> _abrirSelectorServicios() async {
-    final resultado = await mostrarHoja<_ResultadoSelector>(
+    final resultado = await mostrarHoja<ResultadoSelectorServicios>(
       context,
-      builder: (_) => _SelectorServiciosSheet(
+      builder: (_) => SelectorServiciosSheet(
         seleccionInicial: _datos.servicios.map((s) => s.id).toSet(),
+        tipoEquipo: _datos.tipoEquipo,
       ),
     );
     if (!mounted || resultado == null) return;
@@ -263,9 +266,18 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => CreateServiceDialog(
+        tipoEquipoInicial: _datos.tipoEquipo,
         onSave: (nuevo) async {
           final creado = await ref.read(catalogoProvider.notifier).agregarServicio(nuevo);
-          if (creado && mounted) _abrirSelectorServicios();
+          if (!mounted) return;
+          if (creado) {
+            _abrirSelectorServicios();
+          } else {
+            _avisar(
+              ref.read(catalogoProvider).errorMessage ?? 'No se pudo crear el servicio',
+              esError: true,
+            );
+          }
         },
       ),
     );
@@ -277,8 +289,12 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
     if (!_validarPasoActual()) return;
 
     // Los pasos anteriores ya no están montados, así que se revisan a mano.
-    if (_datos.nombre.text.trim().isEmpty || _datos.telefono.text.trim().isEmpty) {
-      _avisar('Faltan datos del cliente', esError: true);
+    final telDigitos = _datos.telefono.text.replaceAll(RegExp(r'\D'), '');
+    final emailTexto = _datos.email.text.trim();
+    final emailValido =
+        emailTexto.isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(emailTexto);
+    if (_datos.nombre.text.trim().isEmpty || telDigitos.length < 6 || !emailValido) {
+      _avisar('Revisa los datos del cliente antes de registrar', esError: true);
       _irA(0);
       return;
     }
@@ -539,205 +555,6 @@ class _EntradaPaso extends StatelessWidget {
         ),
       ),
       child: child,
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-//  Selector de servicios del catálogo
-// ═══════════════════════════════════════════════════════════════════
-
-class _ResultadoSelector {
-  final Set<int> seleccion;
-  final bool crearNuevo;
-
-  const _ResultadoSelector({this.seleccion = const {}, this.crearNuevo = false});
-}
-
-class _SelectorServiciosSheet extends ConsumerStatefulWidget {
-  final Set<int> seleccionInicial;
-
-  const _SelectorServiciosSheet({required this.seleccionInicial});
-
-  @override
-  ConsumerState<_SelectorServiciosSheet> createState() => _SelectorServiciosSheetState();
-}
-
-class _SelectorServiciosSheetState extends ConsumerState<_SelectorServiciosSheet> {
-  late final Set<int> _seleccion = {...widget.seleccionInicial};
-  String _consulta = '';
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (ref.read(catalogoProvider).todosLosServicios.isEmpty) {
-        ref.read(catalogoProvider.notifier).cargarServicios();
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final estado = ref.watch(catalogoProvider);
-    final q = _consulta.trim().toLowerCase();
-    final servicios = estado.todosLosServicios
-        .where((s) => q.isEmpty || s.nombre.toLowerCase().contains(q))
-        .toList();
-    final azul = AppColors.primarioOf(context);
-
-    Widget contenido;
-    if (estado.isLoading && estado.todosLosServicios.isEmpty) {
-      contenido = const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    } else if (servicios.isEmpty) {
-      contenido = EstadoVacio(
-        icono: Icons.inventory_2_outlined,
-        titulo: estado.todosLosServicios.isEmpty ? 'El catálogo está vacío' : 'Sin resultados',
-        mensaje: estado.todosLosServicios.isEmpty
-            ? 'Crea el primer servicio con el botón "Nuevo".'
-            : 'Ningún servicio coincide con la búsqueda.',
-      );
-    } else {
-      contenido = ListView.builder(
-        shrinkWrap: true,
-        itemCount: servicios.length,
-        itemBuilder: (context, i) {
-          final servicio = servicios[i];
-          final marcado = _seleccion.contains(servicio.id);
-          return InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              setState(() {
-                if (marcado) {
-                  _seleccion.remove(servicio.id);
-                } else {
-                  _seleccion.add(servicio.id);
-                }
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTheme.margen, vertical: 11),
-              child: Row(
-                children: [
-                  AnimatedContainer(
-                    duration: AppTheme.duracionCorta,
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: marcado ? azul : Colors.transparent,
-                      borderRadius: BorderRadius.circular(7),
-                      border: Border.all(
-                        color: marcado ? azul : AppColors.fondoBordeOf(context),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: marcado
-                        ? Icon(
-                            Icons.check_rounded,
-                            size: 15,
-                            color: AppColors.isDark(context) ? AppColors.onPrimary : Colors.white,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          servicio.nombre,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textoPrincipalOf(context),
-                          ),
-                        ),
-                        Text(
-                          servicio.categoriaFormateada,
-                          style: TextStyle(fontSize: 12, color: AppColors.textoSecundarioOf(context)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    servicio.precioFormateado,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: azul),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TituloHoja(
-              titulo: 'Servicios del catálogo',
-              subtitulo: _seleccion.isEmpty
-                  ? 'Toca para marcar los que se cotizan'
-                  : '${_seleccion.length} seleccionado${_seleccion.length == 1 ? '' : 's'}',
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppTheme.margen, 0, AppTheme.margen, 8),
-              child: TextField(
-                onChanged: (valor) => setState(() => _consulta = valor),
-                decoration: const InputDecoration(
-                  hintText: 'Buscar servicio',
-                  prefixIcon: Icon(Icons.search_rounded, size: 21),
-                  isDense: true,
-                ),
-              ),
-            ),
-            Flexible(child: contenido),
-            Container(
-              padding: const EdgeInsets.fromLTRB(AppTheme.margen, 12, AppTheme.margen, 12),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: AppColors.fondoBordeOf(context))),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: BotonApp(
-                        texto: 'Nuevo',
-                        icono: Icons.add_rounded,
-                        tipo: TipoBoton.contorno,
-                        onPressed: () => Navigator.of(context).pop(
-                          const _ResultadoSelector(crearNuevo: true),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: BotonApp(
-                        texto: _seleccion.isEmpty ? 'Listo' : 'Agregar (${_seleccion.length})',
-                        icono: Icons.check_rounded,
-                        onPressed: () => Navigator.of(context).pop(
-                          _ResultadoSelector(seleccion: _seleccion),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

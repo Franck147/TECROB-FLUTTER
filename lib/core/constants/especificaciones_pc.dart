@@ -27,7 +27,23 @@ class EspecificacionesPc {
     ],
     'AMD Ryzen': ['Ryzen 3', 'Ryzen 5', 'Ryzen 7', 'Ryzen 9'],
     'AMD serie A': ['A4', 'A6', 'A8', 'A9', 'A10', 'A12', 'Athlon'],
+    'Apple': ['M1', 'M2', 'M3', 'M4'],
   };
+
+  /// Gamas sugeridas para una familia de procesador, sin distinguir mayúsculas.
+  static List<String> gamasPara(String? familia) {
+    final clave = _buscarClaveProcesador(familia);
+    return clave == null ? const [] : procesadores[clave]!;
+  }
+
+  static String? _buscarClaveProcesador(String? familia) {
+    final buscada = familia?.trim().toLowerCase() ?? '';
+    if (buscada.isEmpty) return null;
+    for (final k in procesadores.keys) {
+      if (k.toLowerCase() == buscada) return k;
+    }
+    return null;
+  }
 
   static const List<String> tiposRam = ['DDR3', 'DDR4', 'DDR5'];
 
@@ -70,24 +86,35 @@ class EspecificacionesPc {
   String? tipoRam;
   final List<UnidadAlmacenamiento> almacenamientos = [UnidadAlmacenamiento()];
 
-  /// "Intel Core i5", "AMD Ryzen 5", "AMD A8". Null si no se eligió.
+  /// "Intel Core i5", "AMD Ryzen 5", "AMD A8", o texto libre escrito a mano.
   String? get procesador {
-    if (familiaProcesador == null) return null;
-    final marca = familiaProcesador!.startsWith('AMD') ? 'AMD' : familiaProcesador!;
-    if (gamaProcesador == null) return familiaProcesador;
-    return '$marca $gamaProcesador';
+    final fam = familiaProcesador?.trim() ?? '';
+    final gam = gamaProcesador?.trim() ?? '';
+    if (fam.isEmpty && gam.isEmpty) return null;
+    if (fam.isEmpty) return gam;
+    if (gam.isEmpty) return fam;
+    final marca = fam.toUpperCase().startsWith('AMD') ? 'AMD' : fam;
+    return '$marca $gam';
   }
 
-  /// "8 GB DDR4". Null si no se eligió nada.
+  /// "8 GB DDR4". Null si no se eligió ni escribió nada.
   String? get ram {
-    final partes = [capacidadRam, tipoRam].whereType<String>();
+    final partes = [capacidadRam, tipoRam]
+        .map((p) => p?.trim() ?? '')
+        .where((p) => p.isNotEmpty)
+        .toList();
     return partes.isEmpty ? null : partes.join(' ');
   }
 
   void cambiarFamilia(String? familia) {
-    if (familia == familiaProcesador) return;
-    familiaProcesador = familia;
-    gamaProcesador = null;
+    final normalizada = (familia == null || familia.trim().isEmpty) ? null : familia;
+    if (normalizada == familiaProcesador) return;
+    final clavePrevia = _buscarClaveProcesador(familiaProcesador);
+    final claveNueva = _buscarClaveProcesador(normalizada);
+    if (clavePrevia != null && claveNueva != null && claveNueva != clavePrevia) {
+      gamaProcesador = null;
+    }
+    familiaProcesador = normalizada;
   }
 
   bool get puedeAgregarAlmacenamiento => almacenamientos.length < maxAlmacenamientos;
@@ -151,9 +178,12 @@ class UnidadAlmacenamiento {
 
   UnidadAlmacenamiento({this.tipo, this.capacidad});
 
-  /// "SSD M.2 512 GB". Null si no se eligió nada.
+  /// "SSD M.2 512 GB". Null si no se eligió ni escribió nada.
   String? get texto {
-    final partes = [tipo, capacidad].whereType<String>();
+    final partes = [tipo, capacidad]
+        .map((p) => p?.trim() ?? '')
+        .where((p) => p.isNotEmpty)
+        .toList();
     return partes.isEmpty ? null : partes.join(' ');
   }
 }

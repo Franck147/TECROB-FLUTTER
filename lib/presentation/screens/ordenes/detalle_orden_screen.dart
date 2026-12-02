@@ -16,10 +16,12 @@ import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/aviso_conexion.dart';
 import '../../widgets/change_status_dialog.dart';
+import '../../widgets/create_service_dialog.dart';
 import '../../widgets/edit_orden_dialog.dart';
 import '../../widgets/imprimir_stickers_dialog.dart';
 import '../../widgets/orden_extras.dart';
 import '../../widgets/register_payment_dialog.dart';
+import '../../widgets/selector_servicios_sheet.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/ui_kit.dart';
 
@@ -56,6 +58,15 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
   // ── Estado ──
 
   Future<void> _cambiarEstado(OrdenModel orden) async {
+    // Una orden entregada, cancelada o sin reparación queda cerrada.
+    if (!StatusHelper.admiteCambioDeEstado(orden.estado)) {
+      mostrarAviso(
+        context,
+        'La orden está ${StatusHelper.obtenerTexto(orden.estado).toLowerCase()} '
+        'y quedó cerrada: su estado ya no se puede cambiar',
+      );
+      return;
+    }
     final nuevo = await CambiarEstadoSheet.mostrar(context, orden.estado);
     if (nuevo == null || !mounted) return;
 
@@ -175,8 +186,8 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
         builder: (_) => RegistrarPagoScreen(
           orden: orden,
           saldoPendiente: orden.saldoPendiente,
-          onSave: (monto, metodo, nota) async {
-            final ok = await _notifier.registrarPago(monto: monto, metodo: metodo, nota: nota);
+          onSave: (partes, nota) async {
+            final ok = await _notifier.registrarCobro(partes, nota: nota);
             if (!ok && mounted) {
               mostrarAviso(context, _error ?? 'No se pudo registrar el pago', esError: true);
             }
@@ -197,11 +208,63 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
         orden: orden,
         onGuardar: (cambios) async {
           final ok = await _notifier.actualizarOrden(cambios);
-          if (mounted && ok) mostrarAviso(context, _exito('Orden actualizada'), esExito: true);
+          if (!mounted) return ok;
+          if (ok) {
+            mostrarAviso(context, _exito('Orden actualizada'), esExito: true);
+          } else {
+            mostrarAviso(context, _error ?? 'No se pudo actualizar la orden', esError: true);
+          }
           return ok;
         },
       ),
     );
+  }
+
+  Future<void> _editarServicios(OrdenModel orden) async {
+    final idsIniciales =
+        orden.itemsServicio.map((i) => i.servicioId).whereType<int>().toSet();
+    final resultado = await mostrarHoja<ResultadoSelectorServicios>(
+      context,
+      builder: (_) => SelectorServiciosSheet(
+        seleccionInicial: idsIniciales,
+        tipoEquipo: orden.equipo?.tipo,
+      ),
+    );
+    if (!mounted || resultado == null) return;
+
+    if (resultado.crearNuevo) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => CreateServiceDialog(
+          tipoEquipoInicial: orden.equipo?.tipo,
+          onSave: (nuevo) async {
+            final creado = await ref.read(catalogoProvider.notifier).agregarServicio(nuevo);
+            if (!mounted) return;
+            if (creado) {
+              _editarServicios(orden);
+            } else {
+              mostrarAviso(
+                context,
+                ref.read(catalogoProvider).errorMessage ?? 'No se pudo crear el servicio',
+                esError: true,
+              );
+            }
+          },
+        ),
+      );
+      return;
+    }
+
+    final todos = ref.read(catalogoProvider).todosLosServicios;
+    final elegidos = todos.where((s) => resultado.seleccion.contains(s.id)).toList();
+    final ok = await _notifier.actualizarServicios(elegidos);
+    if (!mounted) return;
+    if (ok) {
+      HapticFeedback.mediumImpact();
+      mostrarAviso(context, 'Servicios actualizados', esExito: true);
+    } else {
+      mostrarAviso(context, _error ?? 'No se pudieron actualizar los servicios', esError: true);
+    }
   }
 
   /// Sólo el administrador: pasa la orden a otro técnico.
@@ -387,12 +450,19 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
                 titulo: 'Editar prioridad, plazo y descuento',
                 onTap: () => cerrarY(() => _editar(orden)),
               ),
-              OpcionHoja(
-                icono: Icons.sync_rounded,
-                titulo: 'Cambiar estado',
-                subtitulo: 'Ahora: ${StatusHelper.obtenerTexto(orden.estado)}',
-                onTap: () => cerrarY(() => _cambiarEstado(orden)),
-              ),
+              if (!orden.estaCerrada)
+                OpcionHoja(
+                  icono: Icons.build_circle_outlined,
+                  titulo: orden.itemsServicio.isEmpty ? 'Agregar servicios' : 'Editar servicios',
+                  onTap: () => cerrarY(() => _editarServicios(orden)),
+                ),
+              if (StatusHelper.admiteCambioDeEstado(orden.estado))
+                OpcionHoja(
+                  icono: Icons.sync_rounded,
+                  titulo: 'Cambiar estado',
+                  subtitulo: 'Ahora: ${StatusHelper.obtenerTexto(orden.estado)}',
+                  onTap: () => cerrarY(() => _cambiarEstado(orden)),
+                ),
               if (ref.read(authProvider).tecnico?.esAdmin ?? false)
                 OpcionHoja(
                   icono: Icons.engineering_outlined,
@@ -522,7 +592,14 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
                         separacion,
                         EntradaAnimada(indice: 3, child: _TarjetaEquipo(orden: orden)),
                         separacion,
-                        EntradaAnimada(indice: 4, child: _TarjetaCobro(orden: orden)),
+                        EntradaAnimada(
+                          indice: 4,
+                          child: _TarjetaCobro(
+                            orden: orden,
+                            onEditarServicios:
+                                orden.estaCerrada ? null : () => _editarServicios(orden),
+                          ),
+                        ),
                         if ((orden.observaciones ?? '').trim().isNotEmpty) ...[
                           separacion,
                           EntradaAnimada(
@@ -581,7 +658,6 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
               onEntregar: () => _entregar(orden),
               onMarcarLista: () => _marcarListoYAvisar(orden),
               onTicket: () => _imprimir(orden),
-              onEstado: () => _cambiarEstado(orden),
             ),
     );
   }

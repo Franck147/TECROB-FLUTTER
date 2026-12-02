@@ -134,7 +134,16 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
     );
 
     if (confirmado != true) return;
-    await ref.read(configuracionProvider.notifier).desactivarTecnico(tecnicoId);
+    final ok = await ref.read(configuracionProvider.notifier).desactivarTecnico(tecnicoId);
+    if (!mounted) return;
+    mostrarAviso(
+      context,
+      ok
+          ? 'Técnico desactivado'
+          : (ref.read(configuracionProvider).errorMessage ?? 'No se pudo desactivar el técnico'),
+      esExito: ok,
+      esError: !ok,
+    );
   }
 
   @override

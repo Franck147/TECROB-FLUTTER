@@ -372,12 +372,20 @@ class ServicioOffline extends ChangeNotifier {
 
       case TipoOperacion.pago:
         if (op.dudosa && await _pagoYaRegistrado(op)) return;
-        await _supabase.from('pago').insert({
-          'orden_id': d['orden_id'],
-          'monto': d['monto'],
-          'metodo': d['metodo'],
-          if (d['nota'] != null) 'nota': d['nota'],
-        });
+        final filas = [
+          for (final parte in op.partesPago)
+            {
+              'orden_id': d['orden_id'],
+              'monto': parte['monto'],
+              'metodo': parte['metodo'],
+              if (parte['numero_operacion'] != null) 'numero_operacion': parte['numero_operacion'],
+              if (d['nota'] != null) 'nota': d['nota'],
+            },
+        ];
+        // Un pago mixto va en un solo INSERT de varias filas: es una sola
+        // sentencia, así que entran todas o ninguna, y el disparador que
+        // revisa el saldo ya ve la fila anterior al revisar la siguiente.
+        await _supabase.from('pago').insert(filas.length == 1 ? filas.single : filas);
 
       case TipoOperacion.editarCliente:
         final cambios = Map<String, dynamic>.from(d['cambios'] as Map);
@@ -418,15 +426,18 @@ class ServicioOffline extends ChangeNotifier {
 
   /// Si el primer intento de un cobro se cortó, el servidor pudo haberlo
   /// guardado. Se busca un cobro igual registrado a esa misma hora.
+  /// En un pago mixto basta con buscar la primera parte: las filas entran
+  /// juntas en un solo INSERT.
   Future<bool> _pagoYaRegistrado(OperacionPendiente op) async {
     final d = op.datos;
+    final parte = op.partesPago.first;
     final hora = DateTime.parse(op.creada);
     final filas = await _supabase
         .from('pago')
         .select('id')
         .eq('orden_id', d['orden_id'] as int)
-        .eq('monto', d['monto'] as num)
-        .eq('metodo', d['metodo'] as String)
+        .eq('monto', parte['monto'] as num)
+        .eq('metodo', parte['metodo'] as String)
         .gte('created_at', hora.subtract(const Duration(minutes: 3)).toIso8601String())
         .lte('created_at', hora.add(const Duration(minutes: 3)).toIso8601String())
         .limit(1)
@@ -487,19 +498,25 @@ class ServicioOffline extends ChangeNotifier {
             ];
 
           case TipoOperacion.pago:
-            final monto = (d['monto'] as num).toDouble();
+            final partes = op.partesPago;
+            var total = 0.0;
             o['pago'] = [
               ...?(o['pago'] as List?),
-              {
-                'id': idLocal,
-                'orden_id': d['orden_id'],
-                'monto': monto,
-                'metodo': d['metodo'],
-                'nota': d['nota'],
-                'created_at': ahora,
-              },
+              for (var i = 0; i < partes.length; i++)
+                {
+                  'id': idLocal - i,
+                  'orden_id': d['orden_id'],
+                  'monto': (partes[i]['monto'] as num).toDouble(),
+                  'metodo': partes[i]['metodo'],
+                  'numero_operacion': partes[i]['numero_operacion'],
+                  'nota': d['nota'],
+                  'created_at': ahora,
+                },
             ];
-            o['saldo_pendiente'] = _numero(o['saldo_pendiente']) - monto;
+            for (final parte in partes) {
+              total += (parte['monto'] as num).toDouble();
+            }
+            o['saldo_pendiente'] = _numero(o['saldo_pendiente']) - total;
 
           case TipoOperacion.editarOrden:
             final cambios = Map<String, dynamic>.from(d['cambios'] as Map);

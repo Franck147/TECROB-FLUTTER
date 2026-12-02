@@ -4,7 +4,11 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/status_helper.dart';
+import '../../core/utils/validacion_pago.dart';
 import '../../data/models/orden_model.dart';
+import '../../data/models/pago_model.dart';
+import '../../data/models/servicio_catalogo_model.dart';
 import '../../data/repositories/orden_repository.dart';
 import 'repositorios_providers.dart';
 
@@ -94,7 +98,15 @@ class DetalleOrdenNotifier extends StateNotifier<DetalleOrdenState> {
     }
   }
 
-  Future<bool> actualizarEstado(String nuevoEstado) {
+  Future<bool> actualizarEstado(String nuevoEstado) async {
+    // La base lo vuelve a revisar con su disparador; aquí se avisa antes.
+    final actual = state.orden?.estado;
+    if (actual != null && !StatusHelper.puedeCambiar(actual, nuevoEstado)) {
+      state = state.copyWith(
+        errorMessage: StatusHelper.motivoCambioNoPermitido(actual, nuevoEstado),
+      );
+      return false;
+    }
     return _guardar(
       () => _ordenRepo.actualizarEstado(
         ordenId,
@@ -121,30 +133,48 @@ class DetalleOrdenNotifier extends StateNotifier<DetalleOrdenState> {
     );
   }
 
-  Future<bool> registrarPago({
-    required double monto,
-    required String metodo,
-    String? nota,
-  }) async {
-    // El tope lo pone también la base, pero avisar aquí evita el viaje. Sin
-    // conexión, la orden en pantalla ya descuenta los cobros en cola.
-    final saldo = state.orden?.saldoPendiente ?? 0;
-    if (monto > saldo + 0.01) {
+  /// Actualiza los servicios cotizados en una orden existente (en línea).
+  Future<bool> actualizarServicios(List<ServicioCatalogoModel> seleccionados) async {
+    final actuales = state.orden?.itemsServicio ?? const [];
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      await _ordenRepo.actualizarServiciosOrden(ordenId, actuales, seleccionados);
+      await cargarOrden();
       state = state.copyWith(
-        errorMessage: 'El cobro supera el saldo pendiente de la orden',
+        successMessage: 'Servicios actualizados',
+        ultimoCambioEnCola: false,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Error al actualizar servicios: ${mensajeDeError(e, accion: 'editar los servicios')}',
       );
       return false;
     }
+  }
 
+  /// Registra un cobro de uno o dos métodos (pago mixto, p. ej. efectivo +
+  /// Yape). Con Yape o Plin cada parte lleva su número de operación.
+  Future<bool> registrarCobro(List<PartePago> partes, {String? nota}) async {
+    // El tope lo pone también la base, pero avisar aquí evita el viaje. Sin
+    // conexión, la orden en pantalla ya descuenta los cobros en cola.
+    final saldo = state.orden?.saldoPendiente ?? 0;
+    final problema = validarCobro(partes, saldo);
+    if (problema != null) {
+      state = state.copyWith(errorMessage: problema);
+      return false;
+    }
+
+    final total = partes.fold<double>(0, (s, p) => s + p.monto);
     return _guardar(
-      () => _ordenRepo.registrarPago(
+      () => _ordenRepo.registrarCobro(
         ordenId: ordenId,
-        monto: monto,
-        metodo: metodo,
+        partes: partes,
         nota: nota,
         numeroOrden: state.orden?.numeroOrden,
       ),
-      exito: 'Pago de ${CurrencyFormatter.format(monto)} registrado correctamente',
+      exito: 'Pago de ${CurrencyFormatter.format(total)} registrado correctamente',
       error: 'Error al registrar pago',
     );
   }

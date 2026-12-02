@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/status_helper.dart';
 import '../../data/models/servicio_catalogo_model.dart';
 import 'custom_text_field.dart';
 
 class CreateServiceDialog extends StatefulWidget {
   final ServicioCatalogoModel? servicioExistente;
-  final Function(Map<String, dynamic> datos) onSave;
+  final String? tipoEquipoInicial;
+  final FutureOr<dynamic> Function(Map<String, dynamic> datos) onSave;
 
   const CreateServiceDialog({
     super.key,
     this.servicioExistente,
+    this.tipoEquipoInicial,
     required this.onSave,
   });
 
@@ -23,6 +28,18 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
   final _precioController = TextEditingController();
   final _descController = TextEditingController();
   String _categoriaSeleccionada = 'mantenimiento';
+  String? _tipoEquipoSeleccionado;
+  bool _guardando = false;
+
+  static const List<String> _tiposEquipo = [
+    'laptop',
+    'computadora',
+    'impresora',
+    'fotocopiadora',
+    'tablet',
+    'celular',
+    'parlante',
+  ];
 
   final List<Map<String, String>> _categorias = [
     {'id': 'mantenimiento', 'label': 'Mantenimiento'},
@@ -36,6 +53,10 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
   @override
   void initState() {
     super.initState();
+    final inicial = widget.servicioExistente?.tipoEquipo ?? widget.tipoEquipoInicial;
+    if (inicial != null && _tiposEquipo.contains(inicial.toLowerCase())) {
+      _tipoEquipoSeleccionado = inicial.toLowerCase();
+    }
     if (widget.servicioExistente != null) {
       final s = widget.servicioExistente!;
       _nombreController.text = s.nombre;
@@ -53,20 +74,24 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _guardando) return;
     final nombre = _nombreController.text.trim();
-    final precio = double.tryParse(_precioController.text.trim()) ?? 0.0;
+    final precio = double.tryParse(_precioController.text.trim().replaceAll(',', '.')) ?? 0.0;
     final desc = _descController.text.trim().isNotEmpty ? _descController.text.trim() : null;
 
-    final datos = {
+    final datos = <String, dynamic>{
       'nombre': nombre,
       'precio_base': precio,
       'categoria': _categoriaSeleccionada,
+      'tipo_equipo': _tipoEquipoSeleccionado,
       'descripcion': desc,
     };
 
-    widget.onSave(datos);
+    setState(() => _guardando = true);
+    await widget.onSave(datos);
+    if (!mounted) return;
+    setState(() => _guardando = false);
     Navigator.of(context).pop();
   }
 
@@ -114,7 +139,7 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
                   if (val == null || val.trim().isEmpty) {
                     return 'Ingresa el precio';
                   }
-                  final n = double.tryParse(val.trim());
+                  final n = double.tryParse(val.trim().replaceAll(',', '.'));
                   if (n == null || n < 0) {
                     return 'Precio inválido';
                   }
@@ -147,6 +172,33 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
                 },
               ),
               const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: _tipoEquipoSeleccionado,
+                dropdownColor: AppColors.fondoTarjetaOf(context),
+                decoration: const InputDecoration(
+                  labelText: 'Aplica al equipo',
+                  prefixIcon: Icon(Icons.devices_other_rounded, size: 20),
+                ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(
+                      'Todos los equipos',
+                      style: TextStyle(color: AppColors.textoPrincipalOf(context)),
+                    ),
+                  ),
+                  for (final tipo in _tiposEquipo)
+                    DropdownMenuItem<String?>(
+                      value: tipo,
+                      child: Text(
+                        StatusHelper.obtenerTipoEquipoTexto(tipo),
+                        style: TextStyle(color: AppColors.textoPrincipalOf(context)),
+                      ),
+                    ),
+                ],
+                onChanged: (val) => setState(() => _tipoEquipoSeleccionado = val),
+              ),
+              const SizedBox(height: 12),
               CustomTextField(
                 controller: _descController,
                 label: 'Descripción (opcional)',
@@ -160,16 +212,22 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _guardando ? null : () => Navigator.of(context).pop(),
           child: Text('Cancelar', style: TextStyle(color: AppColors.textoSecundarioOf(context))),
         ),
         ElevatedButton(
-          onPressed: _submit,
+          onPressed: _guardando ? null : _submit,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primario,
             foregroundColor: Colors.white,
           ),
-          child: Text(esEdicion ? 'Guardar Cambios' : 'Agregar'),
+          child: _guardando
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : Text(esEdicion ? 'Guardar Cambios' : 'Agregar'),
         ),
       ],
     );

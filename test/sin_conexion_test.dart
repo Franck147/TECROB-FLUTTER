@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tecrobsys/core/offline/almacen_datos.dart';
 import 'package:tecrobsys/core/offline/errores_conexion.dart';
 import 'package:tecrobsys/core/offline/servicio_offline.dart';
+import 'package:tecrobsys/data/models/pago_model.dart';
 import 'package:tecrobsys/data/repositories/orden_repository.dart';
 
 /// Un servidor de Supabase de mentira al que se le puede "cortar el cable".
@@ -15,6 +16,8 @@ class _Servidor {
   bool hayRed = true;
   bool rechazarCobros = false;
   final List<String> escrituras = [];
+  final List<Map<String, dynamic>> filasPago = [];
+  int insercionesPago = 0;
 
   final Map<String, dynamic> orden = {
     'id': 5,
@@ -71,8 +74,15 @@ class _Servidor {
             'code': '23514',
           }, 400);
         }
-        final pago = jsonDecode(peticion.body) as Map<String, dynamic>;
-        escrituras.add('pago ${pago['monto']}');
+        // Un cobro de un método llega como objeto; un pago mixto, como lista
+        // de filas en un solo INSERT.
+        final cuerpo = jsonDecode(peticion.body);
+        final filas = cuerpo is List ? cuerpo : [cuerpo];
+        for (final pago in filas.cast<Map<String, dynamic>>()) {
+          escrituras.add('pago ${pago['monto']}');
+          filasPago.add(pago);
+        }
+        insercionesPago++;
         return vacia(201);
       default:
         return json(<dynamic>[]);
@@ -209,6 +219,48 @@ void main() {
 
     expect(reabierto.pendientes.single.datos['monto'], 40);
     expect(reabierto.fechaCopia, isNotNull);
+  });
+
+  test('un pago mixto sin red descuenta ambas partes y sube en un solo INSERT', () async {
+    await repo.listarOrdenes();
+    servidor.hayRed = false;
+
+    final guardado = await repo.registrarCobro(
+      ordenId: 5,
+      partes: const [
+        PartePago(monto: 30, metodo: 'efectivo'),
+        PartePago(monto: 50, metodo: 'yape', numeroOperacion: '01234567'),
+      ],
+      numeroOrden: 'ORD-0005',
+    );
+
+    expect(guardado, Guardado.enCola);
+    expect(offline.pendientes.single.descripcion, contains('efectivo + yape'));
+    final orden = await repo.obtenerOrdenPorId(5);
+    expect(orden!.saldoPendiente, 20);
+    expect(orden.pagos.map((p) => p.metodo), ['efectivo', 'yape']);
+    expect(orden.pagos.last.numeroOperacion, '01234567');
+
+    servidor.hayRed = true;
+    await offline.reintentarAhora();
+
+    expect(offline.pendientes, isEmpty);
+    expect(offline.rechazadas, isEmpty);
+    expect(servidor.insercionesPago, 1);
+    expect(servidor.escrituras, ['pago 30.0', 'pago 50.0']);
+    expect(servidor.filasPago.last['numero_operacion'], '01234567');
+    expect(servidor.filasPago.first.containsKey('numero_operacion'), isFalse);
+  });
+
+  test('un cobro con Yape guarda el número de operación', () async {
+    await repo.registrarPago(
+      ordenId: 5,
+      monto: 40,
+      metodo: 'yape',
+      numeroOperacion: 'AB12345',
+    );
+
+    expect(servidor.filasPago.single['numero_operacion'], 'AB12345');
   });
 
   test('cerrar sesión borra la copia y la cola', () async {

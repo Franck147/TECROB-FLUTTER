@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.example.tecrobsys.tecrobsys"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "27.0.12077973"
+    ndkVersion = flutter.ndkVersion
 
 
     compileOptions {
@@ -36,6 +36,11 @@ android {
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    lint {
+        // AGP 9.3.1's lint uses Java 21 APIs (List.removeLast), crashing on JDK 17.
+        checkReleaseBuilds = false
     }
 }
 

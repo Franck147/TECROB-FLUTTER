@@ -1,7 +1,9 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/offline/operacion_pendiente.dart';
 import '../../core/offline/servicio_offline.dart';
+import '../models/item_orden_model.dart';
 import '../models/orden_model.dart';
+import '../models/pago_model.dart';
 import '../models/servicio_catalogo_model.dart';
 
 class OrdenRepository {
@@ -155,7 +157,48 @@ class OrdenRepository {
 
     // Retornar la orden completa cargada con sus relaciones
     final ordenCompleta = await obtenerOrdenPorId(ordenId);
-    return ordenCompleta!;
+    if (ordenCompleta == null) {
+      throw StateError('La orden #$ordenId se creó pero no se pudo recargar.');
+    }
+    return ordenCompleta;
+  }
+
+  /// Actualiza los servicios cotizados de una orden existente.
+  ///
+  /// Conserva los servicios ya presentes (respetando su precio unitario
+  /// histórico), elimina los desmarcados e inserta los nuevos. Los disparadores
+  /// de la base recalculan subtotal, total y saldo pendiente automáticamente.
+  Future<void> actualizarServiciosOrden(
+    int ordenId,
+    List<ItemOrdenModel> actuales,
+    List<ServicioCatalogoModel> seleccionados,
+  ) async {
+    final idsSeleccionados = seleccionados.map((s) => s.id).toSet();
+    final idsActuales = actuales.map((i) => i.servicioId).whereType<int>().toSet();
+
+    final idsAEliminar = [
+      for (final item in actuales)
+        if (item.servicioId == null || !idsSeleccionados.contains(item.servicioId)) item.id,
+    ];
+    final nuevos = [
+      for (final servicio in seleccionados)
+        if (!idsActuales.contains(servicio.id))
+          {
+            'orden_id': ordenId,
+            'servicio_id': servicio.id,
+            'cantidad': 1,
+            'precio_unitario': servicio.precioBase,
+          },
+    ];
+
+    await _offline.soloEnLinea(() async {
+      if (idsAEliminar.isNotEmpty) {
+        await _supabase.from('orden_servicio').delete().inFilter('id', idsAEliminar);
+      }
+      if (nuevos.isNotEmpty) {
+        await _supabase.from('orden_servicio').insert(nuevos);
+      }
+    });
   }
 
   /// Cambia el estado de la orden.
@@ -199,12 +242,30 @@ class OrdenRepository {
     required double monto,
     required String metodo,
     String? nota,
+    String? numeroOperacion,
     String? numeroOrden,
   }) {
     return _offline.guardar(OperacionPendiente.pago(
       ordenId: ordenId,
       monto: monto,
       metodo: metodo,
+      nota: nota,
+      numeroOperacion: numeroOperacion,
+      numeroOrden: numeroOrden,
+    ));
+  }
+
+  /// Registra un cobro de uno o dos métodos (pago mixto). Cada parte es una
+  /// fila de `pago`; todas entran juntas o ninguna.
+  Future<Guardado> registrarCobro({
+    required int ordenId,
+    required List<PartePago> partes,
+    String? nota,
+    String? numeroOrden,
+  }) {
+    return _offline.guardar(OperacionPendiente.cobro(
+      ordenId: ordenId,
+      partes: [for (final p in partes) p.toJson()],
       nota: nota,
       numeroOrden: numeroOrden,
     ));

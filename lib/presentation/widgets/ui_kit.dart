@@ -808,12 +808,16 @@ class ChipOpcion extends StatelessWidget {
                 else if (icono != null)
                   Icon(icono, size: 15, color: AppColors.textoSecundarioOf(context)),
                 if (seleccionado || icono != null) const SizedBox(width: 6),
-                Text(
-                  texto,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: seleccionado ? FontWeight.w600 : FontWeight.w500,
-                    color: seleccionado ? azul : AppColors.textoCuerpoOf(context),
+                Flexible(
+                  child: Text(
+                    texto,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: seleccionado ? FontWeight.w600 : FontWeight.w500,
+                      color: seleccionado ? azul : AppColors.textoCuerpoOf(context),
+                    ),
                   ),
                 ),
               ],

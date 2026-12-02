@@ -10,9 +10,10 @@ import 'package:tecrobsys/data/models/dni_respuesta_model.dart';
 import 'package:tecrobsys/data/repositories/cliente_repository.dart';
 import 'package:tecrobsys/presentation/providers/app_providers.dart';
 import 'package:tecrobsys/presentation/screens/nueva_orden/nueva_orden_screen.dart';
+import 'package:tecrobsys/presentation/screens/nueva_orden/widgets/wizard_widgets.dart';
 import 'package:tecrobsys/presentation/widgets/custom_text_field.dart';
 
-/// La base no conoce a nadie: toda búsqueda pasa a RENIEC.
+/// La base no conoce a nadie: toda búsqueda pasa al servicio de DNI.
 class _SinClientes extends ClienteRepository {
   _SinClientes()
       : super(SupabaseClient('https://ficticio.supabase.co', 'clave-ficticia'));
@@ -21,7 +22,7 @@ class _SinClientes extends ClienteRepository {
   Future<ClienteModel?> buscarClientePorDni(String dni) async => null;
 }
 
-/// ApisPeru sin respuesta útil, con o sin token según [disponible].
+/// Servicio sin respuesta útil, con o sin token según [disponible].
 class _DniVacio extends DniService {
   _DniVacio({required this.disponible});
 
@@ -34,6 +35,22 @@ class _DniVacio extends DniService {
   Future<DniRespuestaModel?> consultarDni(String numeroDni) async {
     consultas++;
     return null;
+  }
+}
+
+/// Servicio que devuelve una persona encontrada.
+class _DniEncontrado extends DniService {
+  @override
+  bool get disponible => true;
+
+  @override
+  Future<DniRespuestaModel?> consultarDni(String numeroDni) async {
+    return DniRespuestaModel(
+      dni: numeroDni,
+      nombres: 'ANA MARIA',
+      apellidoPaterno: 'CISNEROS',
+      apellidoMaterno: 'AYALA',
+    );
   }
 }
 
@@ -67,22 +84,39 @@ void main() {
     _clientes = _SinClientes();
   });
 
-  testWidgets('sin token no culpa a RENIEC: avisa que falta configurarlo',
+  testWidgets('sin token avisa que falta configurarlo sin mencionar RENIEC',
       (tester) async {
     final dni = _DniVacio(disponible: false);
     await _buscar(tester, dni);
 
     expect(find.textContaining('falta el token'), findsOneWidget);
-    expect(find.textContaining('no encontrado en RENIEC'), findsNothing);
+    expect(find.textContaining('RENIEC'), findsNothing);
     expect(dni.consultas, 0);
   });
 
-  testWidgets('con token y sin resultado, dice que RENIEC no lo encontró',
+  testWidgets('con token y sin resultado, dice que no se encontró sin mencionar RENIEC',
       (tester) async {
     final dni = _DniVacio(disponible: true);
     await _buscar(tester, dni);
 
-    expect(find.textContaining('no encontrado en RENIEC'), findsOneWidget);
+    expect(find.textContaining('DNI no encontrado'), findsOneWidget);
+    expect(find.textContaining('RENIEC'), findsNothing);
     expect(dni.consultas, 1);
+  });
+
+  testWidgets('al encontrar DNI muestra el nombre sin texto de RENIEC ni falta celular',
+      (tester) async {
+    await _buscar(tester, _DniEncontrado());
+
+    expect(
+      find.descendant(
+        of: find.byType(AvisoEnLinea),
+        matching: find.text('ANA MARIA CISNEROS AYALA'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Falta el celular'), findsNothing);
+    expect(find.textContaining('RENIEC'), findsNothing);
+    expect(find.textContaining('Datos traídos'), findsNothing);
   });
 }

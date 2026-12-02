@@ -133,6 +133,21 @@ class NuevaOrdenFormulario {
     return partes.isEmpty ? 'Equipo sin marca' : partes.join(' ');
   }
 
+  /// Cambia el tipo de equipo y limpia los datos del equipo anterior para
+  /// no mezclar marca, modelo, falla, especificaciones o servicios de otro tipo.
+  void cambiarTipoEquipo(String nuevoTipo) {
+    if (nuevoTipo == tipoEquipo) return;
+    tipoEquipo = nuevoTipo;
+    marca.clear();
+    modelo.clear();
+    serie.clear();
+    desperfecto.clear();
+    descripcion.clear();
+    contrasena.clear();
+    especificaciones.limpiar();
+    servicios.clear();
+  }
+
   void limpiar() {
     clienteSeleccionado = null;
     buscandoDni = false;

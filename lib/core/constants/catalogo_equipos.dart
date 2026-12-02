@@ -7,6 +7,203 @@
 class CatalogoEquipos {
   CatalogoEquipos._();
 
+  /// Fallas más comunes reportadas por el cliente para cada tipo de equipo.
+  static List<String> fallasComunes(String tipo) =>
+      _fallasComunes[tipo.toLowerCase()] ?? _fallasComunes['otro']!;
+
+  static const Map<String, List<String>> _fallasComunes = {
+    'laptop': [
+      'No enciende',
+      'No da video',
+      'Lenta / se congela',
+      'Pantalla rota o con líneas',
+      'Teclado falla',
+      'No carga / batería dañada',
+      'Se recalienta / se apaga',
+      'Bisagra o carcasa rota',
+      'No inicia Windows / virus',
+      'Sin audio o Wi-Fi',
+    ],
+    'computadora': [
+      'No enciende',
+      'No da video',
+      'Se reinicia o apaga sola',
+      'Lenta / se congela',
+      'Pantalla azul / error de Windows',
+      'Fuente de poder dañada',
+      'Disco duro / SSD falla',
+      'Se recalienta',
+      'No detecta periféricos o red',
+    ],
+    'impresora': [
+      'Cabezal tapado o dañado',
+      'Imprime con rayas o borroso',
+      'No imprime en color / negro',
+      'Atasco de papel',
+      'No jala el papel',
+      'Almohadillas llenas / requiere reset',
+      'Error de tintas o tóner',
+      'No enciende',
+      'No conecta Wi-Fi o USB',
+      'Mancha las hojas',
+    ],
+    'fotocopiadora': [
+      'Atasco de papel',
+      'Copias con rayas o manchas',
+      'Copias borrosas o claras',
+      'Error de fusor',
+      'Error de tóner / cilindro',
+      'No jala papel de bandeja',
+      'Código de error en pantalla',
+      'Escáner no funciona',
+    ],
+    'tablet': [
+      'Pantalla / táctil roto',
+      'No carga / puerto dañado',
+      'No enciende',
+      'Batería se descarga rápido',
+      'Lenta / se queda en logo',
+      'Sin sonido o micrófono',
+    ],
+    'celular': [
+      'Pantalla rota / sin imagen',
+      'Táctil no responde',
+      'No carga / pin de carga dañado',
+      'Batería inflada o dura poco',
+      'No enciende',
+      'Mojado / humedad',
+      'Sin señal o Wi-Fi',
+      'Cámara o audio falla',
+      'Se queda en el logo',
+    ],
+    'parlante': [
+      'No carga / puerto dañado',
+      'No enciende',
+      'Sonido distorsionado / gangoso',
+      'No conecta Bluetooth',
+      'Batería dura poco',
+      'Sin audio en un canal',
+    ],
+    'otro': [
+      'No enciende',
+      'No carga',
+      'Falla intermitente',
+      'Mantenimiento general',
+    ],
+  };
+
+  /// Indica si un servicio del catálogo aplica al [tipoEquipo] recibido.
+  ///
+  /// Si el servicio tiene [tipoEquipoServicio] definido (por ejemplo `'impresora'`
+  /// o `'laptop,computadora'`), respeta ese valor. Si no lo tiene (servicios
+  /// antiguos sin columna o creados para todos), clasifica por palabras clave y
+  /// deja pasar servicios universales como diagnóstico o mantenimiento general.
+  static bool servicioAplicaA({
+    required String nombre,
+    String? descripcion,
+    String? categoria,
+    String? tipoEquipoServicio,
+    required String tipoEquipo,
+  }) {
+    final tipo = tipoEquipo.trim().toLowerCase();
+    if (tipo.isEmpty || tipo == 'otro') return true;
+
+    final asignado = tipoEquipoServicio?.trim().toLowerCase() ?? '';
+    if (asignado.isNotEmpty) {
+      if (asignado == 'todos') return true;
+      final tipos = asignado.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty);
+      return tipos.contains(tipo);
+    }
+
+    final texto = _normalizar('$nombre ${descripcion ?? ''}');
+    final tiposCoincidentes = <String>{};
+
+    for (final entrada in _palabrasClaveServicio.entries) {
+      if (entrada.value.any((kw) => _contienePalabra(texto, kw))) {
+        tiposCoincidentes.add(entrada.key);
+      }
+    }
+
+    if (tiposCoincidentes.isNotEmpty) {
+      return tiposCoincidentes.contains(tipo);
+    }
+
+    if ((categoria ?? '').toLowerCase() == 'software') {
+      return const {'laptop', 'computadora', 'tablet', 'celular'}.contains(tipo);
+    }
+
+    // Servicios generales sin palabras específicas (ej. "Diagnóstico general",
+    // "Mantenimiento preventivo") aplican a cualquier equipo.
+    return true;
+  }
+
+  static String _normalizar(String texto) {
+    return texto
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ñ', 'n');
+  }
+
+  static bool _contienePalabra(String texto, String palabra) {
+    if (palabra.length <= 3 && !palabra.contains(' ')) {
+      return RegExp('\\b${RegExp.escape(palabra)}\\b').hasMatch(texto);
+    }
+    return texto.contains(palabra);
+  }
+
+  static const Map<String, List<String>> _palabrasClaveServicio = {
+    'impresora': [
+      'cabezal', 'cabezales', 'almohadilla', 'tinta', 'inyector', 'rodillo',
+      'atasco', 'papel', 'toner', 'fusor', 'cartucho', 'reset', 'impresora',
+      'ecotank', 'purga', 'manguera', 'sistema continuo', 'bandeja', 'escaner',
+      'laser',
+    ],
+    'fotocopiadora': [
+      'fotocopiadora', 'copiadora', 'toner', 'fusor', 'cilindro', 'drum',
+      'revelador', 'rodillo', 'atasco', 'papel', 'bandeja', 'escaner',
+      'unidad de imagen', 'cuchilla', 'faja',
+    ],
+    'laptop': [
+      'laptop', 'portatil', 'teclado', 'pantalla', 'bisagra', 'bateria',
+      'cargador', 'jack', 'pin de carga', 'touchpad', 'flex', 'ventilador',
+      'cooler', 'pasta termica', 'ram', 'ssd', 'hdd', 'disco', 'm.2', 'nvme',
+      'windows', 'sistema operativo', 'instalacion de sistema', 'formateo',
+      'office', 'antivirus', 'driver', 'respaldo', 'backup',
+      'recuperacion de datos', 'placa madre', 'reballing', 'bios',
+    ],
+    'computadora': [
+      'pc', 'computadora', 'escritorio', 'fuente de poder', 'fuente',
+      'gabinete', 'case', 'placa madre', 'motherboard', 'procesador', 'cpu',
+      'tarjeta de video', 'gpu', 'ram', 'ssd', 'hdd', 'disco', 'm.2', 'nvme',
+      'cooler', 'pasta termica', 'windows', 'sistema operativo',
+      'instalacion de sistema', 'formateo', 'office', 'antivirus', 'driver',
+      'respaldo', 'backup', 'recuperacion de datos', 'ensamblaje', 'armado',
+      'bios', 'monitor', 'teclado',
+    ],
+    'tablet': [
+      'tablet', 'ipad', 'pantalla', 'tactil', 'glass', 'vidrio', 'bateria',
+      'pin de carga', 'puerto de carga', 'boton', 'flasheo', 'frp', 'camara',
+      'microfono',
+    ],
+    'celular': [
+      'celular', 'telefono', 'movil', 'iphone', 'android', 'pantalla',
+      'modulo', 'display', 'tactil', 'glass', 'bateria', 'pin de carga',
+      'puerto de carga', 'zocalo', 'camara', 'microfono', 'auricular',
+      'altavoz', 'senal', 'imei', 'flasheo', 'desbloqueo', 'frp',
+      'bano quimico',
+    ],
+    'parlante': [
+      'parlante', 'altavoz', 'bocina', 'woofer', 'tweeter', 'amplificador',
+      'bluetooth', 'puerto de carga', 'pin de carga', 'bateria', 'audio',
+      'sonido', 'membrana', 'bobina',
+    ],
+  };
+
   /// Marcas sugeridas para un tipo de equipo (los mismos valores de
   /// `equipo.tipo`). Lista vacía si el tipo no tiene sugerencias.
   static List<String> marcas(String tipo) => _marcas[tipo.toLowerCase()] ?? const [];

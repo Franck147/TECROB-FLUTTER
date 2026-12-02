@@ -161,7 +161,14 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
         onSave: (datos) async {
           final ok = await ref.read(catalogoProvider.notifier).agregarServicio(datos);
           if (!mounted) return;
-          if (ok) mostrarAviso(context, 'Servicio agregado al catálogo', esExito: true);
+          mostrarAviso(
+            context,
+            ok
+                ? 'Servicio agregado al catálogo'
+                : (ref.read(catalogoProvider).errorMessage ?? 'No se pudo agregar el servicio'),
+            esExito: ok,
+            esError: !ok,
+          );
         },
       ),
     );

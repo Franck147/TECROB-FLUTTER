@@ -22,6 +22,11 @@ class CambiarEstadoSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final actual = estadoActual.toLowerCase();
+    // Sólo los estados a los que se puede avanzar: no hay vuelta atrás, y
+    // una orden cerrada no ofrece ninguno.
+    final siguientes = StatusHelper.estadosSiguientes(actual);
+
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
@@ -30,17 +35,20 @@ class CambiarEstadoSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const TituloHoja(
+              TituloHoja(
                 titulo: 'Cambiar estado',
-                subtitulo: 'El cambio queda en el seguimiento de la orden',
+                subtitulo: siguientes.isEmpty
+                    ? 'La orden está cerrada: su estado ya no se puede cambiar'
+                    : 'El estado sólo avanza; el cambio queda en el seguimiento',
               ),
-              for (final estado in StatusHelper.todosLosEstados)
+              _OpcionEstado(estado: actual, actual: true, onTap: null),
+              for (final estado in siguientes)
                 _OpcionEstado(
                   estado: estado,
-                  actual: estado == estadoActual.toLowerCase(),
+                  actual: false,
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    Navigator.of(context).pop(estado == estadoActual.toLowerCase() ? null : estado);
+                    Navigator.of(context).pop(estado);
                   },
                 ),
               const SizedBox(height: 12),
@@ -55,7 +63,7 @@ class CambiarEstadoSheet extends StatelessWidget {
 class _OpcionEstado extends StatelessWidget {
   final String estado;
   final bool actual;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _OpcionEstado({required this.estado, required this.actual, required this.onTap});
 

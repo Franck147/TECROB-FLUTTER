@@ -66,28 +66,54 @@ class ServicioRepository {
 
   // Editar el catálogo es tarea del administrador y necesita internet.
 
-  Future<ServicioCatalogoModel> crearServicio(Map<String, dynamic> datos) async {
-    final response = await _offline.soloEnLinea(
-      () => _supabase.from('servicio_catalogo').insert(datos).select().single(),
-    );
+  static bool _faltaColumnaTipoEquipo(Object e) {
+    if (e is! PostgrestException) return false;
+    return e.code == 'PGRST204' || e.message.contains('tipo_equipo');
+  }
 
-    return ServicioCatalogoModel.fromJson(response);
+  Future<ServicioCatalogoModel> crearServicio(Map<String, dynamic> datos) async {
+    try {
+      final response = await _offline.soloEnLinea(
+        () => _supabase.from('servicio_catalogo').insert(datos).select().single(),
+      );
+      return ServicioCatalogoModel.fromJson(response);
+    } catch (e) {
+      if (!datos.containsKey('tipo_equipo') || !_faltaColumnaTipoEquipo(e)) rethrow;
+      final sinTipo = Map<String, dynamic>.from(datos)..remove('tipo_equipo');
+      final response = await _offline.soloEnLinea(
+        () => _supabase.from('servicio_catalogo').insert(sinTipo).select().single(),
+      );
+      return ServicioCatalogoModel.fromJson(response);
+    }
   }
 
   Future<ServicioCatalogoModel> actualizarServicio(
     int id,
     Map<String, dynamic> datos,
   ) async {
-    final response = await _offline.soloEnLinea(
-      () => _supabase
-          .from('servicio_catalogo')
-          .update(datos)
-          .eq('id', id)
-          .select()
-          .single(),
-    );
-
-    return ServicioCatalogoModel.fromJson(response);
+    try {
+      final response = await _offline.soloEnLinea(
+        () => _supabase
+            .from('servicio_catalogo')
+            .update(datos)
+            .eq('id', id)
+            .select()
+            .single(),
+      );
+      return ServicioCatalogoModel.fromJson(response);
+    } catch (e) {
+      if (!datos.containsKey('tipo_equipo') || !_faltaColumnaTipoEquipo(e)) rethrow;
+      final sinTipo = Map<String, dynamic>.from(datos)..remove('tipo_equipo');
+      final response = await _offline.soloEnLinea(
+        () => _supabase
+            .from('servicio_catalogo')
+            .update(sinTipo)
+            .eq('id', id)
+            .select()
+            .single(),
+      );
+      return ServicioCatalogoModel.fromJson(response);
+    }
   }
 
   Future<void> eliminarServicio(int id) async {

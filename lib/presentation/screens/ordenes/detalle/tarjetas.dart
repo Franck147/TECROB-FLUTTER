@@ -65,7 +65,7 @@ class _TarjetaResumen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        StatusBadge(estado: orden.estado, onTap: onEstado),
+                        StatusBadge(estado: orden.estado, onTap: orden.estaCerrada ? null : onEstado),
                       ],
                     ),
                     const SizedBox(height: 3),
@@ -128,7 +128,7 @@ class _TarjetaResumen extends StatelessWidget {
                   tipo: TipoBoton.tonal,
                   alto: 44,
                   tamanoTexto: 13,
-                  onPressed: onEstado,
+                  onPressed: orden.estaCerrada ? null : onEstado,
                 ),
               ),
             ],
@@ -396,8 +396,9 @@ class _Parrafo extends StatelessWidget {
 
 class _TarjetaCobro extends StatelessWidget {
   final OrdenModel orden;
+  final VoidCallback? onEditarServicios;
 
-  const _TarjetaCobro({required this.orden});
+  const _TarjetaCobro({required this.orden, this.onEditarServicios});
 
   @override
   Widget build(BuildContext context) {
@@ -415,7 +416,23 @@ class _TarjetaCobro extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _TituloTarjeta('Servicios y pagos'),
+          _TituloTarjeta(
+            'Servicios y pagos',
+            trailing: onEditarServicios == null
+                ? null
+                : TextButton.icon(
+                    onPressed: onEditarServicios,
+                    icon: Icon(
+                      orden.itemsServicio.isEmpty ? Icons.add_rounded : Icons.edit_outlined,
+                      size: 16,
+                    ),
+                    label: Text(orden.itemsServicio.isEmpty ? 'Agregar' : 'Editar'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                  ),
+          ),
           if (orden.itemsServicio.isEmpty)
             Text(
               'Sin servicios cotizados todavía.',
@@ -447,7 +464,7 @@ class _TarjetaCobro extends StatelessWidget {
           ),
           for (final pago in orden.pagos)
             FilaDato(
-              etiqueta: '${pago.metodoFormateado} · ${DateFormatter.formatearFechaCorta(pago.createdAt)}',
+              etiqueta: '${pago.metodoConOperacion} · ${DateFormatter.formatearFechaCorta(pago.createdAt)}',
               valor: '– ${CurrencyFormatter.format(pago.monto)}',
               colorValor: AppColors.exitoOf(context),
             ),

@@ -12,7 +12,7 @@ import 'wizard_widgets.dart';
 class PasoCliente extends StatelessWidget {
   final NuevaOrdenFormulario datos;
 
-  /// Dispara la búsqueda del documento contra la base local y RENIEC.
+  /// Dispara la búsqueda del documento en la base local y el servicio de DNI.
   final ValueChanged<String> onBuscarDni;
 
   /// Notifica al asistente que debe redibujarse.
@@ -92,8 +92,16 @@ class PasoCliente extends StatelessWidget {
                 ],
               ),
               onChanged: (valor) {
+                if (datos.clienteSeleccionado != null &&
+                    valor.trim() != (datos.clienteSeleccionado!.dni ?? '').trim()) {
+                  datos.clienteSeleccionado = null;
+                  datos.dniMensaje = null;
+                }
                 onCambio();
-                if (valor.trim().length == 8) onBuscarDni(valor.trim());
+                final digitos = valor.replaceAll(RegExp(r'\D'), '');
+                if (digitos.length == 8 && valor.trim().length == 8 && !datos.buscandoDni) {
+                  onBuscarDni(digitos);
+                }
               },
             ),
             if (datos.dniMensaje != null) ...[

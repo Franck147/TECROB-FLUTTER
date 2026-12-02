@@ -55,7 +55,9 @@ class PasoServicios extends StatelessWidget {
         children: [
           TarjetaSeccion(
             titulo: 'Servicios',
-            subtitulo: 'Puedes dejarlo vacío y cotizarlo tras el diagnóstico',
+            subtitulo: datos.tipoEquipo == 'otro'
+                ? 'Puedes dejarlo vacío y cotizarlo tras el diagnóstico'
+                : 'Filtrado para ${StatusHelper.obtenerTipoEquipoTexto(datos.tipoEquipo)} · puedes dejarlo vacío',
             icono: Icons.build_circle_outlined,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -177,6 +179,9 @@ class PasoServicios extends StatelessWidget {
                     if (monto < 0) return 'El adelanto no puede ser negativo';
                     // Un adelanto mayor que el trabajo presupuestado deja a la
                     // orden con dinero a favor del cliente desde el minuto uno.
+                    if (monto > 0 && datos.totalServicios <= 0) {
+                      return 'Agrega al menos un servicio antes de registrar un adelanto';
+                    }
                     if (monto > datos.totalServicios + 0.01) {
                       return 'El adelanto no puede superar '
                           '${CurrencyFormatter.format(datos.totalServicios)}';

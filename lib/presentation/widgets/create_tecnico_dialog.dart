@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import 'custom_text_field.dart';
 
 class CreateTecnicoDialog extends StatefulWidget {
-  final Function({
+  final FutureOr<dynamic> Function({
     required String nombre,
     required String apellido,
     required String email,
@@ -28,6 +30,7 @@ class _CreateTecnicoDialogState extends State<CreateTecnicoDialog> {
   final _passwordController = TextEditingController();
   String _rolSeleccionado = 'tecnico';
   bool _obscurePassword = true;
+  bool _guardando = false;
 
   @override
   void dispose() {
@@ -38,15 +41,18 @@ class _CreateTecnicoDialogState extends State<CreateTecnicoDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    widget.onSave(
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _guardando) return;
+    setState(() => _guardando = true);
+    await widget.onSave(
       nombre: _nombreController.text.trim(),
       apellido: _apellidoController.text.trim(),
       email: _emailController.text.trim(),
       password: _passwordController.text.trim(),
       rol: _rolSeleccionado,
     );
+    if (!mounted) return;
+    setState(() => _guardando = false);
     Navigator.of(context).pop();
   }
 
@@ -158,16 +164,22 @@ class _CreateTecnicoDialogState extends State<CreateTecnicoDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _guardando ? null : () => Navigator.of(context).pop(),
           child: Text('Cancelar', style: TextStyle(color: AppColors.textoSecundarioOf(context))),
         ),
         ElevatedButton(
-          onPressed: _submit,
+          onPressed: _guardando ? null : _submit,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primario,
             foregroundColor: Colors.white,
           ),
-          child: const Text('Crear Usuario'),
+          child: _guardando
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('Crear Usuario'),
         ),
       ],
     );

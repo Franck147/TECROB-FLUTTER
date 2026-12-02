@@ -47,6 +47,74 @@ class StatusHelper {
   static bool estaCerrada(String? estado) =>
       estado != null && estadosCerrados.contains(estado.toLowerCase());
 
+  // ── Avance de estados ──
+  //
+  // Una orden sólo avanza: pendiente → diagnóstico → en reparación o
+  // laboratorio → listo → entregado. «Laboratorio» es la revisión
+  // especializada y está a la par de «En reparación»: el equipo puede ir al
+  // laboratorio y volver a reparación (o al revés) sin que sea un retroceso.
+  // Se pueden saltar pasos hacia adelante (una reparación rápida pasa de
+  // recibido a listo), pero sólo una orden lista se entrega. Cancelado y sin
+  // reparación cierran la orden desde cualquier punto abierto. Entregado,
+  // cancelado y sin reparación ya no cambian.
+  //
+  // La misma regla la aplica la base (db/11_estados_sin_retroceso.sql).
+
+  /// Etapa de cada estado del recorrido; mayor es más avanzado.
+  static const Map<String, int> _etapa = {
+    'pendiente': 0,
+    'diagnostico': 1,
+    'en_progreso': 2,
+    'laboratorio': 2,
+    'listo': 3,
+    'entregado': 4,
+  };
+
+  /// Estados que cierran la orden sin entregarla reparada.
+  static const List<String> _cierresAnticipados = ['cancelado', 'sin_reparacion'];
+
+  /// Si la orden todavía puede cambiar de estado.
+  static bool admiteCambioDeEstado(String? estado) => !estaCerrada(estado);
+
+  /// Si se permite pasar de [desde] a [hacia].
+  static bool puedeCambiar(String? desde, String hacia) {
+    final origen = (desde ?? '').toLowerCase();
+    final destino = hacia.toLowerCase();
+    if (estaCerrada(origen) || origen == destino) return false;
+    if (!todosLosEstados.contains(destino)) return false;
+    if (_cierresAnticipados.contains(destino)) return true;
+    if (destino == 'entregado') return origen == 'listo';
+    final etapaDestino = _etapa[destino]!;
+    final etapaOrigen = _etapa[origen];
+    // Un estado desconocido sólo puede ir hacia adelante desde el inicio.
+    if (etapaOrigen == null) return true;
+    if (etapaDestino == etapaOrigen) return true; // reparación ⇄ laboratorio
+    return etapaDestino > etapaOrigen;
+  }
+
+  /// Los estados a los que puede pasar la orden, en el orden del recorrido.
+  /// Vacío si la orden está cerrada.
+  static List<String> estadosSiguientes(String? actual) => [
+        for (final estado in todosLosEstados)
+          if (puedeCambiar(actual, estado)) estado,
+      ];
+
+  /// Por qué no se permite un cambio, en palabras para el usuario.
+  static String motivoCambioNoPermitido(String? desde, String hacia) {
+    final origen = obtenerTexto(desde);
+    final destino = obtenerTexto(hacia);
+    if (estaCerrada(desde)) {
+      return 'La orden está ${origen.toLowerCase()} y quedó cerrada: su estado ya no se puede cambiar';
+    }
+    if ((desde ?? '').toLowerCase() == hacia.toLowerCase()) {
+      return 'La orden ya está en «$origen»';
+    }
+    if (hacia.toLowerCase() == 'entregado') {
+      return 'Sólo una orden lista se puede entregar (ahora está en «$origen»)';
+    }
+    return 'No se puede volver de «$origen» a «$destino»: el estado sólo avanza';
+  }
+
   /// Las prioridades que acepta la columna orden.prioridad, con su etiqueta.
   static const Map<String, String> prioridades = {
     'baja': 'Baja',

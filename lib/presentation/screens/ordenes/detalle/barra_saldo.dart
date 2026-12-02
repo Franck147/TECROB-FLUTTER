@@ -11,7 +11,6 @@ class _BarraSaldo extends StatelessWidget {
   final VoidCallback onEntregar;
   final VoidCallback onMarcarLista;
   final VoidCallback onTicket;
-  final VoidCallback onEstado;
 
   const _BarraSaldo({
     required this.orden,
@@ -20,7 +19,6 @@ class _BarraSaldo extends StatelessWidget {
     required this.onEntregar,
     required this.onMarcarLista,
     required this.onTicket,
-    required this.onEstado,
   });
 
   @override
@@ -29,19 +27,14 @@ class _BarraSaldo extends StatelessWidget {
     final estado = orden.estado.toLowerCase();
 
     final Widget boton;
-    if (estado == 'entregado') {
+    // Entregada, cancelada o sin reparación: la orden quedó cerrada y su
+    // estado ya no cambia, sólo queda consultar el ticket.
+    if (orden.estaCerrada) {
       boton = BotonApp(
         texto: 'Ver ticket',
         icono: Icons.receipt_long_outlined,
         tipo: TipoBoton.contorno,
         onPressed: onTicket,
-      );
-    } else if (orden.estaCerrada) {
-      boton = BotonApp(
-        texto: 'Cambiar estado',
-        icono: Icons.sync_rounded,
-        tipo: TipoBoton.contorno,
-        onPressed: ocupado ? null : onEstado,
       );
     } else if (saldo > 0.009) {
       boton = BotonApp(

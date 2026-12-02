@@ -79,6 +79,7 @@ class OperacionPendiente {
     required double monto,
     required String metodo,
     String? nota,
+    String? numeroOperacion,
     String? numeroOrden,
   }) =>
       OperacionPendiente.nueva(TipoOperacion.pago, {
@@ -86,8 +87,55 @@ class OperacionPendiente {
         'monto': monto,
         'metodo': metodo,
         if (nota != null && nota.isNotEmpty) 'nota': nota,
+        if (numeroOperacion != null && numeroOperacion.isNotEmpty)
+          'numero_operacion': numeroOperacion,
         'numero_orden': numeroOrden,
       });
+
+  /// Un cobro con uno o varios métodos (pago mixto). Con varias partes se
+  /// guarda como una sola operación para que las filas entren juntas o
+  /// ninguna: nunca queda cobrada sólo la mitad.
+  factory OperacionPendiente.cobro({
+    required int ordenId,
+    required List<Map<String, dynamic>> partes,
+    String? nota,
+    String? numeroOrden,
+  }) {
+    if (partes.length == 1) {
+      final p = partes.single;
+      return OperacionPendiente.pago(
+        ordenId: ordenId,
+        monto: (p['monto'] as num).toDouble(),
+        metodo: p['metodo'] as String,
+        numeroOperacion: p['numero_operacion'] as String?,
+        nota: nota,
+        numeroOrden: numeroOrden,
+      );
+    }
+    return OperacionPendiente.nueva(TipoOperacion.pago, {
+      'orden_id': ordenId,
+      'pagos': partes,
+      if (nota != null && nota.isNotEmpty) 'nota': nota,
+      'numero_orden': numeroOrden,
+    });
+  }
+
+  /// Las filas de `pago` que escribe un cobro: una por método. Los cobros de
+  /// un solo método (y los guardados antes del pago mixto) llevan los datos
+  /// sueltos, sin la lista.
+  List<Map<String, dynamic>> get partesPago {
+    final lista = datos['pagos'];
+    if (lista is List) {
+      return [for (final p in lista) Map<String, dynamic>.from(p as Map)];
+    }
+    return [
+      {
+        'monto': datos['monto'],
+        'metodo': datos['metodo'],
+        if (datos['numero_operacion'] != null) 'numero_operacion': datos['numero_operacion'],
+      },
+    ];
+  }
 
   factory OperacionPendiente.editarCliente({
     required int clienteId,
@@ -124,8 +172,10 @@ class OperacionPendiente {
         }
         return '$orden: corrección de datos';
       case TipoOperacion.pago:
-        final monto = (datos['monto'] as num).toDouble();
-        return '$orden: cobro de ${CurrencyFormatter.format(monto)} (${datos['metodo']})';
+        final partes = partesPago;
+        final monto = partes.fold<double>(0, (s, p) => s + (p['monto'] as num).toDouble());
+        final metodos = partes.map((p) => p['metodo']).join(' + ');
+        return '$orden: cobro de ${CurrencyFormatter.format(monto)} ($metodos)';
       case TipoOperacion.editarCliente:
         final nombre = datos['nombre_cliente'] as String? ?? 'cliente #${datos['cliente_id']}';
         return 'Datos de $nombre';

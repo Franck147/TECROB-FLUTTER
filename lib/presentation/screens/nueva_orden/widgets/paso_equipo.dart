@@ -55,10 +55,42 @@ class PasoEquipo extends StatelessWidget {
     if (context.mounted) mostrarAviso(context, 'N° de serie leído: ${codigo.toUpperCase()}', esExito: true);
   }
 
+  List<String> _partesFalla() {
+    return datos.desperfecto.text
+        .split(',')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+  }
+
+  bool _contieneFalla(String falla) {
+    final objetivo = falla.trim().toUpperCase();
+    return _partesFalla().any((p) => p.toUpperCase() == objetivo);
+  }
+
+  void _alternarFalla(String falla) {
+    HapticFeedback.selectionClick();
+    final objetivo = falla.trim().toUpperCase();
+    final partes = _partesFalla();
+    final indice = partes.indexWhere((p) => p.toUpperCase() == objetivo);
+    if (indice >= 0) {
+      partes.removeAt(indice);
+    } else {
+      partes.add(objetivo);
+    }
+    final nuevo = partes.join(', ');
+    datos.desperfecto.value = TextEditingValue(
+      text: nuevo,
+      selection: TextSelection.collapsed(offset: nuevo.length),
+    );
+    onCambio();
+  }
+
   @override
   Widget build(BuildContext context) {
     final marcas = CatalogoEquipos.marcas(datos.tipoEquipo);
     final modelos = CatalogoEquipos.modelos(datos.tipoEquipo, datos.marca.text);
+    final fallasComunes = CatalogoEquipos.fallasComunes(datos.tipoEquipo);
 
     return Form(
       key: datos.claveFormEquipo,
@@ -89,8 +121,11 @@ class PasoEquipo extends StatelessWidget {
                           etiqueta: _etiquetaCorta(tipo),
                           seleccionado: datos.tipoEquipo == tipo,
                           onTap: () {
-                            datos.tipoEquipo = tipo;
-                            onCambio();
+                            if (datos.tipoEquipo != tipo) {
+                              FocusScope.of(context).unfocus();
+                              datos.cambiarTipoEquipo(tipo);
+                              onCambio();
+                            }
                           },
                         ),
                       ),
@@ -111,7 +146,10 @@ class PasoEquipo extends StatelessWidget {
                     hint: marcas.isEmpty ? 'Escribir' : 'Elegir',
                     opciones: marcas,
                     soloMayusculas: true,
-                    onChanged: (_) => onCambio(),
+                    onChanged: (_) {
+                      if (datos.modelo.text.isNotEmpty) datos.modelo.clear();
+                      onCambio();
+                    },
                     validator: (valor) =>
                         (valor == null || valor.trim().isEmpty) ? 'Ingresa la marca' : null,
                   ),
@@ -153,6 +191,20 @@ class PasoEquipo extends StatelessWidget {
                       onPressed: () => _leerSerie(context),
                     )
                   : null,
+            ),
+            const SizedBox(height: 16),
+            const EtiquetaCampo('Fallas comunes'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final falla in fallasComunes)
+                  ChipOpcion(
+                    texto: falla,
+                    seleccionado: _contieneFalla(falla),
+                    onTap: () => _alternarFalla(falla),
+                  ),
+              ],
             ),
             const SizedBox(height: 14),
             CustomTextField(
@@ -202,17 +254,95 @@ class PasoEquipo extends StatelessWidget {
 }
 
 /// Procesador, memoria RAM y almacenamiento de una PC o laptop. Todo es
-/// opcional y lo elegido sale en el ticket.
-class _BloqueEspecificaciones extends StatelessWidget {
+/// opcional; se elige de la lista o se escribe a mano si no está, y lo elegido
+/// sale en el ticket.
+class _BloqueEspecificaciones extends StatefulWidget {
   final EspecificacionesPc specs;
   final VoidCallback onCambio;
 
   const _BloqueEspecificaciones({required this.specs, required this.onCambio});
 
   @override
+  State<_BloqueEspecificaciones> createState() => _BloqueEspecificacionesState();
+}
+
+class _BloqueEspecificacionesState extends State<_BloqueEspecificaciones> {
+  late final TextEditingController _familiaCtrl;
+  late final TextEditingController _gamaCtrl;
+  late final TextEditingController _ramCapCtrl;
+  late final TextEditingController _ramTipoCtrl;
+  final List<(TextEditingController, TextEditingController)> _discosCtrls = [];
+
+  EspecificacionesPc get _specs => widget.specs;
+
+  @override
+  void initState() {
+    super.initState();
+    _familiaCtrl = TextEditingController(text: _specs.familiaProcesador ?? '');
+    _gamaCtrl = TextEditingController(text: _specs.gamaProcesador ?? '');
+    _ramCapCtrl = TextEditingController(text: _specs.capacidadRam ?? '');
+    _ramTipoCtrl = TextEditingController(text: _specs.tipoRam ?? '');
+    _reconstruirDiscos();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BloqueEspecificaciones oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sincronizar(_familiaCtrl, _specs.familiaProcesador);
+    _sincronizar(_gamaCtrl, _specs.gamaProcesador);
+    _sincronizar(_ramCapCtrl, _specs.capacidadRam);
+    _sincronizar(_ramTipoCtrl, _specs.tipoRam);
+
+    if (_discosCtrls.length != _specs.almacenamientos.length) {
+      _reconstruirDiscos();
+    } else {
+      for (var i = 0; i < _specs.almacenamientos.length; i++) {
+        _sincronizar(_discosCtrls[i].$1, _specs.almacenamientos[i].tipo);
+        _sincronizar(_discosCtrls[i].$2, _specs.almacenamientos[i].capacidad);
+      }
+    }
+  }
+
+  void _sincronizar(TextEditingController ctrl, String? valor) {
+    final texto = valor ?? '';
+    if (ctrl.text != texto) ctrl.text = texto;
+  }
+
+  void _reconstruirDiscos() {
+    for (final (tipoCtrl, capCtrl) in _discosCtrls) {
+      tipoCtrl.dispose();
+      capCtrl.dispose();
+    }
+    _discosCtrls
+      ..clear()
+      ..addAll([
+        for (final unidad in _specs.almacenamientos)
+          (
+            TextEditingController(text: unidad.tipo ?? ''),
+            TextEditingController(text: unidad.capacidad ?? ''),
+          ),
+      ]);
+  }
+
+  @override
+  void dispose() {
+    _familiaCtrl.dispose();
+    _gamaCtrl.dispose();
+    _ramCapCtrl.dispose();
+    _ramTipoCtrl.dispose();
+    for (final (tipoCtrl, capCtrl) in _discosCtrls) {
+      tipoCtrl.dispose();
+      capCtrl.dispose();
+    }
+    super.dispose();
+  }
+
+  static String? _valorOpcional(String texto) => texto.isEmpty ? null : texto;
+
+  @override
   Widget build(BuildContext context) {
     final gris = AppColors.textoSecundarioOf(context);
-    final gamas = EspecificacionesPc.procesadores[specs.familiaProcesador] ?? const <String>[];
+    final gamas = EspecificacionesPc.gamasPara(_specs.familiaProcesador);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
@@ -234,35 +364,42 @@ class _BloqueEspecificaciones extends StatelessWidget {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: gris),
                 ),
               ),
-              Text('Opcional', style: TextStyle(fontSize: 12, color: AppColors.textoMutedOf(context))),
+              Text(
+                'Opcional',
+                style: TextStyle(fontSize: 12, color: AppColors.textoMutedOf(context)),
+              ),
             ],
           ),
           const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: _Select(
-                  clave: 'familia-procesador',
+                child: CampoSugerencias(
+                  fieldKey: const Key('spec-procesador'),
+                  controller: _familiaCtrl,
                   label: 'Procesador',
-                  valor: specs.familiaProcesador,
+                  hint: 'Elegir o escribir',
+                  denso: true,
                   opciones: EspecificacionesPc.procesadores.keys.toList(),
                   onChanged: (v) {
-                    specs.cambiarFamilia(v);
-                    onCambio();
+                    _specs.cambiarFamilia(_valorOpcional(v));
+                    _sincronizar(_gamaCtrl, _specs.gamaProcesador);
+                    widget.onCambio();
                   },
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _Select(
-                  clave: 'gama-procesador-${specs.familiaProcesador}',
+                child: CampoSugerencias(
+                  fieldKey: const Key('spec-gama'),
+                  controller: _gamaCtrl,
                   label: 'Gama',
-                  valor: specs.gamaProcesador,
+                  hint: gamas.isEmpty ? 'Escribir' : 'Elegir o escribir',
+                  denso: true,
                   opciones: gamas,
-                  habilitado: gamas.isNotEmpty,
                   onChanged: (v) {
-                    specs.gamaProcesador = v;
-                    onCambio();
+                    _specs.gamaProcesador = _valorOpcional(v);
+                    widget.onCambio();
                   },
                 ),
               ),
@@ -272,58 +409,68 @@ class _BloqueEspecificaciones extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _Select(
-                  clave: 'capacidad-ram',
+                child: CampoSugerencias(
+                  fieldKey: const Key('spec-ram-capacidad'),
+                  controller: _ramCapCtrl,
                   label: 'Memoria RAM',
-                  valor: specs.capacidadRam,
+                  hint: 'Elegir o escribir',
+                  denso: true,
                   opciones: EspecificacionesPc.capacidadesRam,
                   onChanged: (v) {
-                    specs.capacidadRam = v;
-                    onCambio();
+                    _specs.capacidadRam = _valorOpcional(v);
+                    widget.onCambio();
                   },
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _Select(
-                  clave: 'tipo-ram',
+                child: CampoSugerencias(
+                  fieldKey: const Key('spec-ram-tipo'),
+                  controller: _ramTipoCtrl,
                   label: 'Tipo de RAM',
-                  valor: specs.tipoRam,
+                  hint: 'Elegir o escribir',
+                  denso: true,
                   opciones: EspecificacionesPc.tiposRam,
                   onChanged: (v) {
-                    specs.tipoRam = v;
-                    onCambio();
+                    _specs.tipoRam = _valorOpcional(v);
+                    widget.onCambio();
                   },
                 ),
               ),
             ],
           ),
-          for (var i = 0; i < specs.almacenamientos.length; i++) ...[
+          for (var i = 0; i < _specs.almacenamientos.length; i++) ...[
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
-                  child: _Select(
-                    clave: 'tipo-almacenamiento-$i',
-                    label: specs.almacenamientos.length > 1 ? 'Almacenamiento ${i + 1}' : 'Almacenamiento',
-                    valor: specs.almacenamientos[i].tipo,
+                  child: CampoSugerencias(
+                    fieldKey: Key('spec-almacenamiento-tipo-$i'),
+                    controller: _discosCtrls[i].$1,
+                    label: _specs.almacenamientos.length > 1
+                        ? 'Almacenamiento ${i + 1}'
+                        : 'Almacenamiento',
+                    hint: 'Elegir o escribir',
+                    denso: true,
                     opciones: EspecificacionesPc.tiposAlmacenamiento,
                     onChanged: (v) {
-                      specs.almacenamientos[i].tipo = v;
-                      onCambio();
+                      _specs.almacenamientos[i].tipo = _valorOpcional(v);
+                      widget.onCambio();
                     },
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: _Select(
-                    clave: 'capacidad-almacenamiento-$i',
+                  child: CampoSugerencias(
+                    fieldKey: Key('spec-almacenamiento-cap-$i'),
+                    controller: _discosCtrls[i].$2,
                     label: 'Capacidad',
-                    valor: specs.almacenamientos[i].capacidad,
+                    hint: 'Elegir o escribir',
+                    denso: true,
                     opciones: EspecificacionesPc.capacidadesAlmacenamiento,
                     onChanged: (v) {
-                      specs.almacenamientos[i].capacidad = v;
-                      onCambio();
+                      _specs.almacenamientos[i].capacidad = _valorOpcional(v);
+                      widget.onCambio();
                     },
                   ),
                 ),
@@ -332,14 +479,15 @@ class _BloqueEspecificaciones extends StatelessWidget {
                     tooltip: 'Quitar este almacenamiento',
                     icon: Icon(Icons.close_rounded, size: 20, color: gris),
                     onPressed: () {
-                      specs.quitarAlmacenamiento(i);
-                      onCambio();
+                      _specs.quitarAlmacenamiento(i);
+                      _reconstruirDiscos();
+                      widget.onCambio();
                     },
                   ),
               ],
             ),
           ],
-          if (specs.puedeAgregarAlmacenamiento) ...[
+          if (_specs.puedeAgregarAlmacenamiento) ...[
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerLeft,
@@ -348,57 +496,15 @@ class _BloqueEspecificaciones extends StatelessWidget {
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Agregar segundo almacenamiento'),
                 onPressed: () {
-                  specs.agregarAlmacenamiento();
-                  onCambio();
+                  _specs.agregarAlmacenamiento();
+                  _reconstruirDiscos();
+                  widget.onCambio();
                 },
               ),
             ),
           ],
         ],
       ),
-    );
-  }
-}
-
-/// Select con una opción "Sin especificar" para deshacer la elección.
-class _Select extends StatelessWidget {
-  final String clave;
-  final String label;
-  final String? valor;
-  final List<String> opciones;
-  final bool habilitado;
-  final ValueChanged<String?> onChanged;
-
-  const _Select({
-    required this.clave,
-    required this.label,
-    required this.valor,
-    required this.opciones,
-    required this.onChanged,
-    this.habilitado = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final estilo = TextStyle(fontSize: 14, color: AppColors.textoPrincipalOf(context));
-    return DropdownButtonFormField<String>(
-      // La clave lleva el valor para que el select se rehaga si el valor
-      // cambia desde fuera (al limpiar el formulario o cambiar de familia).
-      key: ValueKey('$clave-$valor'),
-      initialValue: opciones.contains(valor) ? valor : null,
-      isExpanded: true,
-      dropdownColor: AppColors.fondoTarjetaOf(context),
-      decoration: InputDecoration(labelText: label, isDense: true),
-      hint: Text('Elegir', style: TextStyle(fontSize: 14, color: AppColors.textoMutedOf(context))),
-      items: [
-        DropdownMenuItem<String>(
-          value: null,
-          child: Text('Sin especificar', style: estilo.copyWith(color: AppColors.textoMutedOf(context))),
-        ),
-        for (final o in opciones)
-          DropdownMenuItem<String>(value: o, child: Text(o, style: estilo, overflow: TextOverflow.ellipsis)),
-      ],
-      onChanged: habilitado ? onChanged : null,
     );
   }
 }

@@ -19,20 +19,37 @@ class ItemOrdenModel {
     this.servicio,
   });
 
+  static int? _aInt(dynamic valor) {
+    if (valor == null) return null;
+    if (valor is int) return valor;
+    if (valor is num) return valor.toInt();
+    return int.tryParse(valor.toString());
+  }
+
+  static double _aDouble(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    return double.tryParse(valor.toString()) ?? 0.0;
+  }
+
   factory ItemOrdenModel.fromJson(Map<String, dynamic> json) {
+    final precioUnitario = _aDouble(json['precio_unitario']);
+    final cantidad = _aInt(json['cantidad']) ?? 1;
+    final subtotal = json['subtotal'] != null
+        ? _aDouble(json['subtotal'])
+        : precioUnitario * cantidad;
+
     return ItemOrdenModel(
-      id: json['id'] is int ? json['id'] as int : int.tryParse(json['id'].toString()) ?? 0,
-      ordenId: json['orden_id'] as int?,
-      servicioId: json['servicio_id'] as int?,
-      cantidad: json['cantidad'] is int ? json['cantidad'] as int : 1,
-      precioUnitario: json['precio_unitario'] != null
-          ? (json['precio_unitario'] as num).toDouble()
-          : 0.0,
-      subtotal: json['subtotal'] != null
-          ? (json['subtotal'] as num).toDouble()
-          : 0.0,
-      servicio: json['servicio_catalogo'] != null
-          ? ServicioCatalogoModel.fromJson(json['servicio_catalogo'] as Map<String, dynamic>)
+      id: _aInt(json['id']) ?? 0,
+      ordenId: _aInt(json['orden_id']),
+      servicioId: _aInt(json['servicio_id']),
+      cantidad: cantidad,
+      precioUnitario: precioUnitario,
+      subtotal: subtotal,
+      servicio: json['servicio_catalogo'] is Map
+          ? ServicioCatalogoModel.fromJson(
+              Map<String, dynamic>.from(json['servicio_catalogo'] as Map),
+            )
           : null,
     );
   }

@@ -69,6 +69,10 @@ void main() {
     // Deja terminar la animación de entrada.
     await tester.pump(const Duration(seconds: 2));
 
+    // El login no muestra los botones de selector de rol.
+    expect(find.text('Administrador'), findsNothing);
+    expect(find.text('Técnico'), findsNothing);
+
     final campos = find.byType(TextFormField);
     await tester.enterText(campos.at(0), 'tecnico@taller.pe');
     await tester.enterText(campos.at(1), 'secreto123');

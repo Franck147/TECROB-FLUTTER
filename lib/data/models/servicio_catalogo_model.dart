@@ -6,6 +6,7 @@ class ServicioCatalogoModel {
   final String? descripcion;
   final double precioBase;
   final String categoria;
+  final String? tipoEquipo;
   final bool activo;
   final String? createdAt;
 
@@ -18,6 +19,7 @@ class ServicioCatalogoModel {
     this.descripcion,
     required this.precioBase,
     required this.categoria,
+    this.tipoEquipo,
     this.activo = true,
     this.createdAt,
     this.seleccionado = false,
@@ -43,15 +45,20 @@ class ServicioCatalogoModel {
     }
   }
 
+  static double _aDouble(dynamic valor) {
+    if (valor == null) return 0.0;
+    if (valor is num) return valor.toDouble();
+    return double.tryParse(valor.toString()) ?? 0.0;
+  }
+
   factory ServicioCatalogoModel.fromJson(Map<String, dynamic> json) {
     return ServicioCatalogoModel(
       id: json['id'] is int ? json['id'] as int : int.tryParse(json['id'].toString()) ?? 0,
       nombre: json['nombre'] as String? ?? '',
       descripcion: json['descripcion'] as String?,
-      precioBase: json['precio_base'] != null
-          ? (json['precio_base'] as num).toDouble()
-          : 0.0,
+      precioBase: _aDouble(json['precio_base']),
       categoria: json['categoria'] as String? ?? 'otro',
+      tipoEquipo: json['tipo_equipo'] as String?,
       activo: json['activo'] as bool? ?? true,
       createdAt: json['created_at'] as String?,
       seleccionado: false,
@@ -65,6 +72,7 @@ class ServicioCatalogoModel {
       if (descripcion != null) 'descripcion': descripcion,
       'precio_base': precioBase,
       'categoria': categoria,
+      if (tipoEquipo != null) 'tipo_equipo': tipoEquipo,
       'activo': activo,
       if (createdAt != null) 'created_at': createdAt,
     };
@@ -76,6 +84,7 @@ class ServicioCatalogoModel {
     String? descripcion,
     double? precioBase,
     String? categoria,
+    String? tipoEquipo,
     bool? activo,
     String? createdAt,
     bool? seleccionado,
@@ -86,6 +95,7 @@ class ServicioCatalogoModel {
       descripcion: descripcion ?? this.descripcion,
       precioBase: precioBase ?? this.precioBase,
       categoria: categoria ?? this.categoria,
+      tipoEquipo: tipoEquipo ?? this.tipoEquipo,
       activo: activo ?? this.activo,
       createdAt: createdAt ?? this.createdAt,
       seleccionado: seleccionado ?? this.seleccionado,

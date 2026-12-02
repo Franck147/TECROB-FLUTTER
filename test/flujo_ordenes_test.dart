@@ -5,8 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tecrobsys/core/utils/status_helper.dart';
 import 'package:tecrobsys/data/models/cliente_model.dart';
 import 'package:tecrobsys/data/models/equipo_model.dart';
+import 'package:tecrobsys/data/models/item_orden_model.dart';
 import 'package:tecrobsys/data/models/orden_model.dart';
 import 'package:tecrobsys/data/models/pago_model.dart';
+import 'package:tecrobsys/data/models/servicio_catalogo_model.dart';
 import 'package:tecrobsys/data/repositories/orden_repository.dart';
 import 'package:tecrobsys/presentation/providers/app_providers.dart';
 import 'package:tecrobsys/presentation/widgets/register_payment_dialog.dart';
@@ -142,9 +144,23 @@ class _RepoFalso extends OrdenRepository {
     required double monto,
     required String metodo,
     String? nota,
+    String? numeroOperacion,
     String? numeroOrden,
   }) async {
     pagosEscritos.add(monto);
+    return Guardado.enServidor;
+  }
+
+  @override
+  Future<Guardado> registrarCobro({
+    required int ordenId,
+    required List<PartePago> partes,
+    String? nota,
+    String? numeroOrden,
+  }) async {
+    for (final p in partes) {
+      pagosEscritos.add(p.monto);
+    }
     return Guardado.enServidor;
   }
 }
@@ -167,7 +183,7 @@ Future<double?> _cobrar(
             MaterialPageRoute<bool>(
               builder: (_) => RegistrarPagoScreen(
                 saldoPendiente: sobreSaldo,
-                onSave: (monto, metodo, nota) => guardado = monto,
+                onSave: (partes, nota) => guardado = partes.single.monto,
               ),
             ),
           ),
@@ -372,6 +388,88 @@ void main() {
       final monto = await _cobrar(tester, escribiendo: '150', sobreSaldo: 150);
 
       expect(monto, 150);
+    });
+  });
+
+  group('parseo seguro desde JSON y caché local', () {
+    test('tolera números como texto y mapas dinámicos en OrdenModel', () {
+      final orden = OrdenModel.fromJson({
+        'id': '25',
+        'numero_orden': 'ORD-0025',
+        'cliente_id': '7',
+        'tecnico_id': '2',
+        'estado': 'pendiente',
+        'subtotal': '120.50',
+        'descuento': '20.50',
+        'total': '100.00',
+        'saldo_pendiente': '50.00',
+        'cliente': <dynamic, dynamic>{
+          'id': 7,
+          'nombre': 'Ana',
+          'telefono': '987654321',
+        },
+        'equipo': [
+          <dynamic, dynamic>{'id': 10, 'tipo': 'impresora', 'marca': 'Epson'},
+        ],
+        'orden_servicio': [
+          <dynamic, dynamic>{
+            'id': '1',
+            'orden_id': '25',
+            'servicio_id': '4',
+            'cantidad': '2',
+            'precio_unitario': '60.25',
+            'servicio_catalogo': <dynamic, dynamic>{
+              'id': '4',
+              'nombre': 'Limpieza de cabezales',
+              'precio_base': '60.25',
+              'categoria': 'mantenimiento',
+              'tipo_equipo': 'impresora',
+            },
+          },
+        ],
+        'pago': [
+          <dynamic, dynamic>{
+            'id': '9',
+            'orden_id': '25',
+            'monto': '50.00',
+            'metodo': 'yape',
+          },
+        ],
+      });
+
+      expect(orden.id, 25);
+      expect(orden.clienteId, 7);
+      expect(orden.tecnicoId, 2);
+      expect(orden.equipo?.tipo, 'impresora');
+      expect(orden.itemsServicio.length, 1);
+      expect(orden.itemsServicio.first.cantidad, 2);
+      expect(orden.itemsServicio.first.subtotal, 120.50);
+      expect(orden.itemsServicio.first.servicio?.tipoEquipo, 'impresora');
+      expect(orden.pagos.first.monto, 50.0);
+    });
+
+    test('ServicioCatalogoModel e ItemOrdenModel aceptan valores numéricos en string', () {
+      final serv = ServicioCatalogoModel.fromJson({
+        'id': '3',
+        'nombre': 'Diagnóstico',
+        'precio_base': '30.00',
+        'categoria': 'diagnostico',
+      });
+      final item = ItemOrdenModel.fromJson({
+        'id': '1',
+        'precio_unitario': '30.00',
+        'cantidad': '2',
+      });
+      final pago = PagoModel.fromJson({
+        'id': '5',
+        'orden_id': '25',
+        'monto': '30.00',
+        'metodo': 'efectivo',
+      });
+
+      expect(serv.precioBase, 30.0);
+      expect(item.subtotal, 60.0);
+      expect(pago.monto, 30.0);
     });
   });
 }

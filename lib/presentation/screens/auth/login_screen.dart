@@ -12,8 +12,7 @@ import '../../widgets/custom_text_field.dart';
 import '../../widgets/ui_kit.dart';
 import '../main/main_layout_screen.dart';
 
-/// Pantalla de acceso, como en el diseño: marca, selector de rol, correo,
-/// contraseña y el botón "Ingresar".
+/// Pantalla de acceso: marca, correo, contraseña y el botón "Ingresar".
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -23,19 +22,12 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with TickerProviderStateMixin {
-  static const List<String> _roles = ['Administrador', 'Técnico'];
-  static const int _indiceAdministrador = 0;
-
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 
-  /// Técnico por defecto: es la cuenta más común y un administrador también
-  /// puede entrar por ahí.
-  int _rol = 1;
-
-  /// Cascada de aparición de la marca, el selector, los campos y el botón.
+  /// Cascada de aparición de la marca, los campos y el botón.
   late final AnimationController _entrada;
 
   /// Sacudida de los campos cuando las credenciales fallan.
@@ -78,7 +70,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final ok = await ref.read(authProvider.notifier).login(
           _emailController.text,
           _passwordController.text,
-          soloAdministrador: _rol == _indiceAdministrador,
         );
 
     if (!ok || !mounted) return;
@@ -87,9 +78,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (!mounted) return;
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const MainLayoutScreen()),
-    );
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const MainLayoutScreen()),
+      );
+    }
   }
 
   void _mostrarAyudaContrasena() {
@@ -194,21 +187,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const SizedBox(height: 32),
-                          _enCascada(0.0, 0.55, const _Marca()),
-                          const SizedBox(height: 28),
+                          _enCascada(0.0, 0.5, const _Marca()),
+                          const SizedBox(height: 32),
                           _enCascada(
-                            0.18,
-                            0.68,
-                            SelectorSegmentado(
-                              opciones: _roles,
-                              seleccionado: _rol,
-                              onCambio: bloqueado ? (_) {} : (i) => setState(() => _rol = i),
-                            ),
-                          ),
-                          const SizedBox(height: 28),
-                          _enCascada(
-                            0.3,
-                            0.82,
+                            0.2,
+                            0.75,
                             _Sacudible(
                               animacion: _sacudida,
                               child: AutofillGroup(
@@ -218,7 +201,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     CustomTextField(
                                       controller: _emailController,
                                       label: 'Correo electrónico',
-                                      hint: 'tecnico@tecrobsys.pe',
+                                      hint: 'correo@tecrobsys.pe',
                                       keyboardType: TextInputType.emailAddress,
                                       textInputAction: TextInputAction.next,
                                       autofillHints: const [AutofillHints.email],
@@ -276,8 +259,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           ),
                           const SizedBox(height: 6),
                           _enCascada(
-                            0.4,
-                            0.88,
+                            0.35,
+                            0.85,
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
@@ -289,7 +272,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           const SizedBox(height: 18),
                           _enCascada(
                             0.45,
-                            0.95,
+                            0.92,
                             _BotonIngresar(
                               cargando: authState.isLoading,
                               exito: _exito,

@@ -150,15 +150,15 @@ class PdfInvoiceService {
 
         // Cliente
         _titulo('CLIENTE'),
-        _fila('Nombre', cliente?.nombreCompleto ?? '—'),
+        _fila('Nombre', cliente?.nombreCompleto ?? '-'),
         if (_tieneTexto(cliente?.dni)) _fila('DNI', cliente!.dni!),
-        _fila('Celular', _tieneTexto(cliente?.telefono) ? cliente!.telefono! : '—'),
+        _fila('Celular', _tieneTexto(cliente?.telefono) ? cliente!.telefono! : '-'),
         pw.SizedBox(height: 5),
 
         // Equipo
         _titulo('EQUIPO'),
-        _fila('Tipo', equipo?.tipoFormateado ?? '—'),
-        _fila('Marca / modelo', equipo?.nombreCompleto ?? '—'),
+        _fila('Tipo', equipo?.tipoFormateado ?? '-'),
+        _fila('Marca / modelo', equipo?.nombreCompleto ?? '-'),
         if (_tieneTexto(equipo?.numeroSerie)) _fila('N° de serie', equipo!.numeroSerie!),
         for (final (etiqueta, valor) in EspecificacionesPc.leer(equipo?.especificaciones))
           _fila(etiqueta, valor),
@@ -170,7 +170,7 @@ class PdfInvoiceService {
 
         // Falla
         _titulo('FALLA REPORTADA'),
-        _parrafo(_tieneTexto(equipo?.desperfecto) ? equipo!.desperfecto!.trim() : '—'),
+        _parrafo(_tieneTexto(equipo?.desperfecto) ? equipo!.desperfecto!.trim() : '-'),
         pw.SizedBox(height: 5),
 
         // Accesorios
@@ -190,7 +190,7 @@ class PdfInvoiceService {
           for (final item in orden.itemsServicio)
             _fila(
               item.cantidad > 1
-                  ? '${item.cantidad} × ${item.servicio?.nombre ?? 'Servicio'}'
+                  ? '${item.cantidad} x ${item.servicio?.nombre ?? 'Servicio'}'
                   : (item.servicio?.nombre ?? 'Servicio técnico'),
               CurrencyFormatter.format(item.subtotal),
               etiquetaFlexible: true,
@@ -203,7 +203,7 @@ class PdfInvoiceService {
         _fila('Total', CurrencyFormatter.format(orden.total)),
         for (final pago in orden.pagos)
           _fila(
-            'Pago ${DateFormatter.formatearFechaCorta(pago.createdAt)} · ${pago.metodoFormateado}',
+            'Pago ${DateFormatter.formatearFechaCorta(pago.createdAt)} · ${pago.metodoConOperacion}',
             '- ${CurrencyFormatter.format(pago.monto)}',
             etiquetaFlexible: true,
           ),
@@ -214,9 +214,12 @@ class PdfInvoiceService {
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('SALDO', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
               pw.Text(
-                CurrencyFormatter.format(orden.saldoPendiente),
+                orden.saldoPendiente < -0.009 ? 'A FAVOR' : 'SALDO',
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+              ),
+              pw.Text(
+                CurrencyFormatter.format(orden.saldoPendiente.abs()),
                 style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
               ),
             ],

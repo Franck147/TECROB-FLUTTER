@@ -31,11 +31,11 @@ class OrdenesState {
   });
 
   int get pendientesCount =>
-      todasLasOrdenes.where((o) => o.estado == 'pendiente').length;
+      todasLasOrdenes.where((o) => o.estado.toLowerCase() == 'pendiente').length;
   int get enProgresoCount =>
-      todasLasOrdenes.where((o) => o.estado == 'en_progreso').length;
+      todasLasOrdenes.where((o) => o.estado.toLowerCase() == 'en_progreso').length;
   int get listasCount =>
-      todasLasOrdenes.where((o) => o.estado == 'listo').length;
+      todasLasOrdenes.where((o) => o.estado.toLowerCase() == 'listo').length;
 
   OrdenesState copyWith({
     bool? isLoading,
@@ -110,7 +110,8 @@ class OrdenesNotifier extends StateNotifier<OrdenesState> {
 
     // Filtro por estado
     if (state.filtroEstado != null && state.filtroEstado!.isNotEmpty) {
-      lista = lista.where((o) => o.estado == state.filtroEstado).toList();
+      final filtro = state.filtroEstado!.toLowerCase();
+      lista = lista.where((o) => o.estado.toLowerCase() == filtro).toList();
     }
 
     // Filtro de atrasadas, la más vencida primero

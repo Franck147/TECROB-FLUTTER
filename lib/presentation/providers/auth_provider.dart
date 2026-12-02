@@ -79,33 +79,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(restaurandoSesion: false, isAuthenticated: false);
   }
 
-  /// Inicia sesión.
-  ///
-  /// Con [soloAdministrador] la cuenta tiene que ser de administrador: es lo
-  /// que pide la pestaña "Administrador" de la pantalla de acceso. Un
-  /// administrador puede entrar también por la pestaña "Técnico".
-  Future<bool> login(
-    String email,
-    String password, {
-    bool soloAdministrador = false,
-  }) async {
+  /// Inicia sesión. El rol (administrador o técnico) viene del perfil.
+  Future<bool> login(String email, String password) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final response = await _authRepo.login(email.trim(), password.trim());
       if (response.user != null) {
         final perfil = await _authRepo.obtenerPerfilTecnico(response.user!.id);
-        if (perfil != null && soloAdministrador && !perfil.esAdmin) {
-          try {
-            await _authRepo.logout();
-          } catch (e) {
-            debugPrint('Aviso: no se pudo cerrar la sesión rechazada: $e');
-          }
-          state = state.copyWith(
-            isLoading: false,
-            errorMessage: 'Esta cuenta es de técnico. Elige «Técnico» para ingresar.',
-          );
-          return false;
-        }
         if (perfil != null) {
           state = state.copyWith(
             isLoading: false,

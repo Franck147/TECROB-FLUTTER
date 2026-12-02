@@ -148,60 +148,66 @@ class OrdenModel {
   factory OrdenModel.fromJson(Map<String, dynamic> json) {
     // Manejo de cliente anidado
     ClienteModel? clienteObj;
-    if (json['cliente'] != null && json['cliente'] is Map<String, dynamic>) {
-      clienteObj = ClienteModel.fromJson(json['cliente'] as Map<String, dynamic>);
+    if (json['cliente'] is Map) {
+      clienteObj = ClienteModel.fromJson(Map<String, dynamic>.from(json['cliente'] as Map));
     }
 
     // El equipo es uno a uno con la orden, pero Supabase devuelve la relación
     // inversa como lista mientras no reconozca la restricción única.
     EquipoModel? equipoObj;
     if (json['equipo'] != null) {
-      if (json['equipo'] is Map<String, dynamic>) {
-        equipoObj = EquipoModel.fromJson(json['equipo'] as Map<String, dynamic>);
+      if (json['equipo'] is Map) {
+        equipoObj = EquipoModel.fromJson(Map<String, dynamic>.from(json['equipo'] as Map));
       } else if (json['equipo'] is List && (json['equipo'] as List).isNotEmpty) {
-        equipoObj = EquipoModel.fromJson((json['equipo'] as List).first as Map<String, dynamic>);
+        final primero = (json['equipo'] as List).first;
+        if (primero is Map) {
+          equipoObj = EquipoModel.fromJson(Map<String, dynamic>.from(primero));
+        }
       }
     }
 
     // Manejo de técnico anidado
     TecnicoModel? tecnicoObj;
-    if (json['tecnico'] != null && json['tecnico'] is Map<String, dynamic>) {
-      tecnicoObj = TecnicoModel.fromJson(json['tecnico'] as Map<String, dynamic>);
+    if (json['tecnico'] is Map) {
+      tecnicoObj = TecnicoModel.fromJson(Map<String, dynamic>.from(json['tecnico'] as Map));
     }
 
     // Manejo de items de servicio
     List<ItemOrdenModel> items = [];
     final itemsJson = json['orden_servicio'] ?? json['items_servicio'];
-    if (itemsJson != null && itemsJson is List) {
-      items = itemsJson
-          .map((item) => ItemOrdenModel.fromJson(item as Map<String, dynamic>))
-          .toList();
+    if (itemsJson is List) {
+      items = [
+        for (final item in itemsJson)
+          if (item is Map) ItemOrdenModel.fromJson(Map<String, dynamic>.from(item)),
+      ];
     }
 
     // Manejo de pagos
     List<PagoModel> listaPagos = [];
-    if (json['pago'] != null && json['pago'] is List) {
-      listaPagos = (json['pago'] as List)
-          .map((p) => PagoModel.fromJson(p as Map<String, dynamic>))
-          .toList();
+    if (json['pago'] is List) {
+      listaPagos = [
+        for (final p in (json['pago'] as List))
+          if (p is Map) PagoModel.fromJson(Map<String, dynamic>.from(p)),
+      ];
     }
 
     // Manejo del historial de estados
     List<HistorialEstadoModel> listaHistorial = [];
-    if (json['historial_estado'] != null && json['historial_estado'] is List) {
-      listaHistorial = (json['historial_estado'] as List)
-          .map((h) => HistorialEstadoModel.fromJson(h as Map<String, dynamic>))
-          .toList();
+    if (json['historial_estado'] is List) {
+      listaHistorial = [
+        for (final h in (json['historial_estado'] as List))
+          if (h is Map) HistorialEstadoModel.fromJson(Map<String, dynamic>.from(h)),
+      ];
     }
 
     final subtotal = _aDouble(json['subtotal']);
     final descuento = _aDouble(json['descuento']);
 
     return OrdenModel(
-      id: json['id'] is int ? json['id'] as int : int.tryParse(json['id'].toString()) ?? 0,
+      id: _aInt(json['id']) ?? 0,
       numeroOrden: json['numero_orden'] as String?,
-      clienteId: json['cliente_id'] as int?,
-      tecnicoId: json['tecnico_id'] as int?,
+      clienteId: _aInt(json['cliente_id']),
+      tecnicoId: _aInt(json['tecnico_id']),
       estado: json['estado'] as String? ?? 'pendiente',
       prioridad: json['prioridad'] as String? ?? 'normal',
       subtotal: subtotal,
@@ -221,6 +227,13 @@ class OrdenModel {
       pagos: listaPagos,
       historial: listaHistorial,
     );
+  }
+
+  static int? _aInt(dynamic valor) {
+    if (valor == null) return null;
+    if (valor is int) return valor;
+    if (valor is num) return valor.toInt();
+    return int.tryParse(valor.toString());
   }
 
   static double _aDouble(dynamic valor) {

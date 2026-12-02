@@ -175,7 +175,8 @@ class _OrdenesScreenState extends ConsumerState<OrdenesScreen> {
 
     final conteos = <String, int>{};
     for (final o in todas) {
-      conteos[o.estado] = (conteos[o.estado] ?? 0) + 1;
+      final est = o.estado.toLowerCase();
+      conteos[est] = (conteos[est] ?? 0) + 1;
     }
 
     // Se muestran los estados que tienen órdenes y, siempre, el elegido.

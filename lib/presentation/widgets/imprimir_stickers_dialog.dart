@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/especificaciones_pc.dart';
 import '../../core/services/pdf_invoice_service.dart';
 import '../../core/services/sticker_label_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -592,6 +593,12 @@ class _VistaTicket extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Center(child: Icon(Icons.qr_code_2_rounded, size: 120, color: _tinta)),
+            const SizedBox(height: 4),
+            Text(
+              'Entrega estimada: ${(orden.fechaPrometida ?? '').trim().isEmpty ? 'Por definir' : DateFormatter.formatearFechaCorta(orden.fechaPrometida)}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _tinta),
+            ),
             const _Guiones(),
             const _Seccion('CLIENTE'),
             _Fila('Nombre', cliente?.nombreCompleto ?? '—'),
@@ -601,6 +608,16 @@ class _VistaTicket extends StatelessWidget {
             _Fila('Tipo', equipo?.tipoFormateado ?? '—'),
             _Fila('Marca / modelo', equipo?.nombreCompleto ?? '—'),
             if ((equipo?.numeroSerie ?? '').isNotEmpty) _Fila('N° de serie', equipo!.numeroSerie!),
+            for (final (etiqueta, valor) in EspecificacionesPc.leer(equipo?.especificaciones))
+              _Fila(etiqueta, valor),
+            if ((equipo?.descripcionGeneral ?? '').trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Estado al recibir: ${equipo!.descripcionGeneral!.trim()}',
+                  style: const TextStyle(fontSize: 11.5, height: 1.35, color: _tinta2),
+                ),
+              ),
             const _Seccion('FALLA REPORTADA'),
             Text(
               (equipo?.desperfecto ?? '').trim().isEmpty ? '—' : equipo!.desperfecto!.trim(),
@@ -620,11 +637,31 @@ class _VistaTicket extends StatelessWidget {
               )
             else
               for (final item in orden.itemsServicio)
-                _Fila(item.servicio?.nombre ?? 'Servicio', CurrencyFormatter.format(item.subtotal)),
+                _Fila(
+                  item.cantidad > 1
+                      ? '${item.cantidad} × ${item.servicio?.nombre ?? 'Servicio'}'
+                      : (item.servicio?.nombre ?? 'Servicio'),
+                  CurrencyFormatter.format(item.subtotal),
+                ),
+            if (orden.descuento > 0) ...[
+              _Fila('Subtotal', CurrencyFormatter.format(orden.subtotal)),
+              _Fila('Descuento', '- ${CurrencyFormatter.format(orden.descuento)}'),
+            ],
             _Fila('Total', CurrencyFormatter.format(orden.total)),
             if (orden.totalPagado > 0)
               _Fila('Pagado', '- ${CurrencyFormatter.format(orden.totalPagado)}'),
-            _Fila('SALDO', CurrencyFormatter.format(orden.saldoPendiente), negrita: true),
+            _Fila(
+              orden.saldoPendiente < -0.009 ? 'A FAVOR' : 'SALDO',
+              CurrencyFormatter.format(orden.saldoPendiente.abs()),
+              negrita: true,
+            ),
+            if ((orden.observaciones ?? '').trim().isNotEmpty) ...[
+              const _Seccion('OBSERVACIONES'),
+              Text(
+                orden.observaciones!.trim(),
+                style: const TextStyle(fontSize: 12, height: 1.4, color: _tinta),
+              ),
+            ],
             const _Guiones(),
             const Text(
               '• Garantía de 30 días sobre el trabajo realizado.\n'

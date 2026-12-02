@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -29,6 +32,15 @@ class CampoSugerencias extends StatefulWidget {
   /// Si es true, todo lo digitado o seleccionado se fuerza a mayúsculas.
   final bool soloMayusculas;
 
+  /// Estilo compacto con etiqueta flotante (`labelText`) y `isDense: true`.
+  final bool denso;
+
+  /// Permite deshabilitar la edición si es necesario.
+  final bool habilitado;
+
+  /// Clave opcional para el `TextFormField` interno.
+  final Key? fieldKey;
+
   const CampoSugerencias({
     super.key,
     required this.controller,
@@ -40,6 +52,9 @@ class CampoSugerencias extends StatefulWidget {
     this.inputFormatters,
     this.textCapitalization = TextCapitalization.words,
     this.soloMayusculas = false,
+    this.denso = false,
+    this.habilitado = true,
+    this.fieldKey,
   });
 
   @override
@@ -48,11 +63,79 @@ class CampoSugerencias extends StatefulWidget {
 
 class _CampoSugerenciasState extends State<CampoSugerencias> {
   final _foco = FocusNode();
+  final _portalController = OverlayPortalController();
+  bool _ocultoPorSeleccion = false;
+  bool _actualizandoInternamente = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _foco.addListener(_alCambiarFoco);
+    widget.controller.addListener(_alCambiarTexto);
+  }
+
+  @override
+  void didUpdateWidget(covariant CampoSugerencias oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_alCambiarTexto);
+      widget.controller.addListener(_alCambiarTexto);
+    }
+    if (!listEquals(oldWidget.opciones, widget.opciones) ||
+        oldWidget.habilitado != widget.habilitado) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _sincronizarOverlay();
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _foco.removeListener(_alCambiarFoco);
+    widget.controller.removeListener(_alCambiarTexto);
     _foco.dispose();
     super.dispose();
+  }
+
+  void _alCambiarFoco() {
+    if (_foco.hasFocus) {
+      _ocultoPorSeleccion = false;
+    }
+    _sincronizarOverlay();
+  }
+
+  void _alCambiarTexto() {
+    if (!_actualizandoInternamente) {
+      _ocultoPorSeleccion = false;
+    }
+    _sincronizarOverlay();
+  }
+
+  void _sincronizarOverlay() {
+    if (!mounted) return;
+    final mostrar = widget.habilitado &&
+        _foco.hasFocus &&
+        !_ocultoPorSeleccion &&
+        _filtrar(widget.controller.value).isNotEmpty;
+    if (mostrar) {
+      if (!_portalController.isShowing) _portalController.show();
+    } else {
+      if (_portalController.isShowing) _portalController.hide();
+    }
+  }
+
+  void _seleccionar(String opcion) {
+    final texto = widget.soloMayusculas ? opcion.toUpperCase() : opcion;
+    _actualizandoInternamente = true;
+    _ocultoPorSeleccion = true;
+    widget.controller.value = TextEditingValue(
+      text: texto,
+      selection: TextSelection.collapsed(offset: texto.length),
+    );
+    _actualizandoInternamente = false;
+    _sincronizarOverlay();
+    _foco.unfocus();
+    widget.onChanged?.call(texto);
   }
 
   Iterable<String> _filtrar(TextEditingValue valor) {
@@ -74,68 +157,37 @@ class _CampoSugerenciasState extends State<CampoSugerencias> {
     return [...empiezan, ...contienen];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final hayOpciones = widget.opciones.isNotEmpty;
+  Widget _construirOverlay(BuildContext context, OverlayChildLayoutInfo layoutInfo) {
+    if (layoutInfo.childPaintTransform.determinant() == 0.0) {
+      return const SizedBox.shrink();
+    }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            widget.label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textoSecundarioOf(context),
-            ),
-          ),
-        ),
-        LayoutBuilder(
-          builder: (context, caja) => RawAutocomplete<String>(
-            textEditingController: widget.controller,
-            focusNode: _foco,
-            optionsBuilder: _filtrar,
-            displayStringForOption: (opcion) =>
-                widget.soloMayusculas ? opcion.toUpperCase() : opcion,
-            onSelected: (opcion) => widget.onChanged?.call(
-              widget.soloMayusculas ? opcion.toUpperCase() : opcion,
-            ),
-            fieldViewBuilder: (context, controlador, foco, alEnviar) {
-              return TextFormField(
-                controller: controlador,
-                focusNode: foco,
-                textCapitalization: widget.soloMayusculas
-                    ? TextCapitalization.characters
-                    : widget.textCapitalization,
-                inputFormatters: [
-                  if (widget.soloMayusculas) const UpperCaseTextFormatter(),
-                  ...?widget.inputFormatters,
-                ],
-                textInputAction: TextInputAction.next,
-                validator: widget.validator,
-                onChanged: widget.onChanged,
-                onFieldSubmitted: (_) => alEnviar(),
-                style: TextStyle(fontSize: 15, color: AppColors.textoPrincipalOf(context)),
-                decoration: InputDecoration(
-                  hintText: widget.hint,
-                  // La flecha avisa de que hay una lista para elegir.
-                  suffixIcon: hayOpciones
-                      ? IconButton(
-                          tooltip: 'Ver opciones',
-                          icon: const Icon(Icons.expand_more_rounded, size: 22),
-                          onPressed: foco.requestFocus,
-                        )
-                      : null,
-                ),
-              );
-            },
-            optionsViewBuilder: (context, alElegir, opciones) {
-              return Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
+    final fieldSize = layoutInfo.childSize;
+    final invertTransform = layoutInfo.childPaintTransform.clone()..invert();
+    final mediaQueryPadding = MediaQuery.paddingOf(context);
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final overlayRect = mediaQueryPadding.deflateRect(
+      viewInsets.deflateRect(Offset.zero & layoutInfo.overlaySize),
+    );
+    final overlayRectInField = MatrixUtils.transformRect(invertTransform, overlayRect);
+    final spaceBelow = overlayRectInField.bottom - fieldSize.height;
+    final maxHeight = math.min(232.0, math.max(spaceBelow, 120.0));
+    final transform = layoutInfo.childPaintTransform.clone()
+      ..translateByDouble(0.0, fieldSize.height, 0, 1);
+
+    return Transform(
+      transform: transform,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: TextFieldTapRegion(
+          child: ExcludeFocus(
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: widget.controller,
+              builder: (context, valorActual, _) {
+                final opciones = _filtrar(valorActual).toList();
+                if (opciones.isEmpty) return const SizedBox.shrink();
+
+                return Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Material(
                     color: AppColors.fondoTarjetaOf(context),
@@ -147,21 +199,25 @@ class _CampoSugerenciasState extends State<CampoSugerencias> {
                       side: BorderSide(color: AppColors.fondoBordeOf(context)),
                     ),
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: 232, maxWidth: caja.maxWidth),
+                      constraints: BoxConstraints(
+                        maxHeight: maxHeight,
+                        maxWidth: math.max(fieldSize.width, 160),
+                      ),
                       child: ListView.builder(
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         shrinkWrap: true,
                         itemCount: opciones.length,
                         itemBuilder: (context, i) {
-                          final opcion = opciones.elementAt(i);
-                          final resaltada = AutocompleteHighlightedOption.of(context) == i;
+                          final opcion = opciones[i];
                           final elegida =
-                              opcion.toLowerCase() == widget.controller.text.trim().toLowerCase();
+                              opcion.toLowerCase() == valorActual.text.trim().toLowerCase();
                           return InkWell(
-                            onTap: () => alElegir(opcion),
-                            child: Container(
-                              color: resaltada ? AppColors.primarioContenedorOf(context) : null,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                            onTap: () => _seleccionar(opcion),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
                               child: Row(
                                 children: [
                                   Expanded(
@@ -171,7 +227,8 @@ class _CampoSugerenciasState extends State<CampoSugerencias> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 14.5,
-                                        fontWeight: elegida ? FontWeight.w600 : FontWeight.w500,
+                                        fontWeight:
+                                            elegida ? FontWeight.w600 : FontWeight.w500,
                                         color: elegida
                                             ? AppColors.primarioOf(context)
                                             : AppColors.textoPrincipalOf(context),
@@ -192,11 +249,104 @@ class _CampoSugerenciasState extends State<CampoSugerencias> {
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hayOpciones = widget.opciones.isNotEmpty;
+
+    final campo = OverlayPortal.overlayChildLayoutBuilder(
+      controller: _portalController,
+      overlayChildBuilder: _construirOverlay,
+      child: TextFormField(
+        key: widget.fieldKey,
+        controller: widget.controller,
+        focusNode: _foco,
+        enabled: widget.habilitado,
+        textCapitalization: widget.soloMayusculas
+            ? TextCapitalization.characters
+            : widget.textCapitalization,
+        inputFormatters: [
+          if (widget.soloMayusculas) const UpperCaseTextFormatter(),
+          ...?widget.inputFormatters,
+        ],
+        textInputAction: TextInputAction.next,
+        validator: widget.validator,
+        onTap: () {
+          if (_ocultoPorSeleccion) {
+            _ocultoPorSeleccion = false;
+            _sincronizarOverlay();
+          }
+        },
+        onChanged: (valor) {
+          _ocultoPorSeleccion = false;
+          _sincronizarOverlay();
+          widget.onChanged?.call(valor);
+        },
+        style: TextStyle(
+          fontSize: widget.denso ? 14 : 15,
+          color: AppColors.textoPrincipalOf(context),
+        ),
+        decoration: InputDecoration(
+          labelText: widget.denso ? widget.label : null,
+          hintText: widget.hint,
+          isDense: widget.denso,
+          suffixIconConstraints: widget.denso
+              ? const BoxConstraints(minWidth: 32, minHeight: 32)
+              : null,
+          // La flecha avisa de que hay una lista para elegir.
+          suffixIcon: hayOpciones
+              ? IconButton(
+                  tooltip: 'Ver opciones',
+                  icon: Icon(
+                    Icons.expand_more_rounded,
+                    size: widget.denso ? 20 : 22,
+                  ),
+                  onPressed: widget.habilitado
+                      ? () {
+                          if (!_foco.hasFocus) {
+                            _ocultoPorSeleccion = false;
+                            _foco.requestFocus();
+                          } else if (_portalController.isShowing) {
+                            _ocultoPorSeleccion = true;
+                            _sincronizarOverlay();
+                          } else {
+                            _ocultoPorSeleccion = false;
+                            _sincronizarOverlay();
+                          }
+                        }
+                      : null,
+                )
+              : null,
+        ),
+      ),
+    );
+
+    if (widget.denso) return campo;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textoSecundarioOf(context),
+            ),
+          ),
+        ),
+        campo,
       ],
     );
   }

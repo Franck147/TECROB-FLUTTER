@@ -63,12 +63,14 @@ class ClienteRepository {
   }
 
   Future<List<ClienteModel>> buscarClientes(String query) {
+    final limpio = query.replaceAll(RegExp(r'[,()]'), ' ').trim();
+    if (limpio.isEmpty) return listarClientes();
     return _offline.leer(
       remoto: () async {
         final List<dynamic> response = await _supabase
             .from('cliente')
             .select()
-            .or('nombre.ilike.%$query%,apellido.ilike.%$query%,dni.ilike.%$query%,telefono.ilike.%$query%')
+            .or('nombre.ilike.%$limpio%,apellido.ilike.%$limpio%,dni.ilike.%$limpio%,telefono.ilike.%$limpio%')
             .order('nombre', ascending: true)
             .retry(enabled: false);
         return response
@@ -78,7 +80,7 @@ class ClienteRepository {
       local: () async {
         final copia = await _copia();
         if (copia == null) return null;
-        final texto = query.toLowerCase();
+        final texto = limpio.toLowerCase();
         return copia.where((c) {
           return [c.nombre, c.apellido, c.dni, c.telefono]
               .any((campo) => (campo ?? '').toLowerCase().contains(texto));

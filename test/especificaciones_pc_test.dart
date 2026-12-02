@@ -36,10 +36,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> elegir(WidgetTester tester, String select, String opcion) async {
-      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, select));
+    Future<void> elegir(WidgetTester tester, Key keyCampo, String opcion) async {
+      final campo = find.byKey(keyCampo);
+      await tester.ensureVisible(campo);
+      await tester.tap(campo);
       await tester.pumpAndSettle();
-      await tester.tap(find.text(opcion).last);
+      // Escribir un prefijo filtra la lista para que opciones más abajo
+      // queden visibles de inmediato y se pruebe también el filtrado.
+      final filtro = opcion.length > 3 ? opcion.substring(0, 3) : opcion;
+      await tester.enterText(campo, filtro);
+      await tester.pumpAndSettle();
+      final item = find.text(opcion).last;
+      await tester.ensureVisible(item);
+      await tester.tap(item);
       await tester.pumpAndSettle();
     }
 
@@ -47,17 +56,17 @@ void main() {
       await abrir(tester);
       expect(find.text('Especificaciones'), findsOneWidget);
 
-      await elegir(tester, 'Procesador', 'AMD Ryzen');
-      await elegir(tester, 'Gama', 'Ryzen 5');
-      await elegir(tester, 'Memoria RAM', '16 GB');
-      await elegir(tester, 'Tipo de RAM', 'DDR5');
-      await elegir(tester, 'Almacenamiento', 'SSD M.2');
-      await elegir(tester, 'Capacidad', '512 GB');
+      await elegir(tester, const Key('spec-procesador'), 'AMD Ryzen');
+      await elegir(tester, const Key('spec-gama'), 'Ryzen 5');
+      await elegir(tester, const Key('spec-ram-capacidad'), '16 GB');
+      await elegir(tester, const Key('spec-ram-tipo'), 'DDR5');
+      await elegir(tester, const Key('spec-almacenamiento-tipo-0'), 'SSD M.2');
+      await elegir(tester, const Key('spec-almacenamiento-cap-0'), '512 GB');
 
       await tester.tap(find.byKey(const Key('agregar-almacenamiento')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('agregar-almacenamiento')), findsNothing);
-      await elegir(tester, 'Almacenamiento 2', 'HDD');
+      await elegir(tester, const Key('spec-almacenamiento-tipo-1'), 'HDD');
 
       expect(
         datos.especificacionesParaGuardar,
@@ -65,6 +74,26 @@ void main() {
         'RAM: 16 GB DDR5\n'
         'Almacenamiento 1: SSD M.2 512 GB\n'
         'Almacenamiento 2: HDD',
+      );
+    });
+
+    testWidgets('en especificaciones se puede escribir a mano si no está en la lista',
+        (tester) async {
+      await abrir(tester);
+
+      await tester.enterText(find.byKey(const Key('spec-procesador')), 'Apple');
+      await tester.enterText(find.byKey(const Key('spec-gama')), 'M2 Pro');
+      await tester.enterText(find.byKey(const Key('spec-ram-capacidad')), '20 GB');
+      await tester.enterText(find.byKey(const Key('spec-ram-tipo')), 'LPDDR5X');
+      await tester.enterText(find.byKey(const Key('spec-almacenamiento-tipo-0')), 'NVMe Gen4');
+      await tester.enterText(find.byKey(const Key('spec-almacenamiento-cap-0')), '750 GB');
+      await tester.pumpAndSettle();
+
+      expect(
+        datos.especificacionesParaGuardar,
+        'Procesador: Apple M2 Pro\n'
+        'RAM: 20 GB LPDDR5X\n'
+        'Almacenamiento: NVMe Gen4 750 GB',
       );
     });
 

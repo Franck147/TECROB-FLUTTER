@@ -68,6 +68,7 @@ create table if not exists public.servicio_catalogo (
   categoria    text not null default 'otro'
                check (categoria in ('mantenimiento', 'reparacion', 'software',
                                     'repuesto', 'diagnostico', 'otro')),
+  tipo_equipo  text,
   activo       boolean not null default true,
   created_at   timestamptz not null default now()
 );
@@ -130,6 +131,10 @@ create table if not exists public.pago (
   metodo      text not null
               check (metodo in ('efectivo', 'yape', 'plin', 'transferencia', 'tarjeta')),
   nota        text,
+  -- N° de operación de Yape / Plin (ver db/10_agregar_numero_operacion_pago.sql)
+  numero_operacion text
+              constraint pago_numero_operacion_formato
+              check (numero_operacion is null or numero_operacion ~ '^[A-Z0-9]{4,20}$'),
   created_at  timestamptz not null default now()
 );
 
@@ -344,6 +349,70 @@ drop trigger if exists trg_orden_historial on public.orden;
 create trigger trg_orden_historial
   after insert or update of estado on public.orden
   for each row execute function public.registrar_historial_estado();
+
+-- El estado sólo avanza: pendiente → diagnostico → en_progreso / laboratorio
+-- → listo → entregado; cancelado y sin_reparacion cierran desde cualquier
+-- estado abierto, y una orden cerrada ya no cambia. El editor SQL (sin
+-- usuario) queda fuera para poder corregir a mano. Detalle en
+-- db/11_estados_sin_retroceso.sql.
+create or replace function public.validar_cambio_estado()
+returns trigger language plpgsql set search_path = public as $$
+declare
+  v_desde integer;
+  v_hacia integer;
+begin
+  if new.estado is not distinct from old.estado or auth.uid() is null then
+    return new;
+  end if;
+
+  if old.estado in ('entregado', 'cancelado', 'sin_reparacion') then
+    raise exception 'La orden % está cerrada (%): su estado ya no se puede cambiar',
+      coalesce(old.numero_orden, old.id::text), old.estado
+      using errcode = 'check_violation';
+  end if;
+
+  if new.estado in ('cancelado', 'sin_reparacion') then
+    return new;
+  end if;
+
+  if new.estado = 'entregado' then
+    if old.estado = 'listo' then
+      return new;
+    end if;
+    raise exception 'Sólo una orden lista se puede entregar (la orden % está en %)',
+      coalesce(old.numero_orden, old.id::text), old.estado
+      using errcode = 'check_violation';
+  end if;
+
+  v_desde := case old.estado
+    when 'pendiente'   then 0
+    when 'diagnostico' then 1
+    when 'en_progreso' then 2
+    when 'laboratorio' then 2
+    when 'listo'       then 3
+  end;
+  v_hacia := case new.estado
+    when 'pendiente'   then 0
+    when 'diagnostico' then 1
+    when 'en_progreso' then 2
+    when 'laboratorio' then 2
+    when 'listo'       then 3
+  end;
+
+  if v_desde is null or v_hacia > v_desde
+     or (v_hacia = v_desde and old.estado in ('en_progreso', 'laboratorio')) then
+    return new;
+  end if;
+
+  raise exception 'No se puede volver de % a %: el estado de la orden sólo avanza',
+    old.estado, new.estado
+    using errcode = 'check_violation';
+end $$;
+
+drop trigger if exists trg_orden_validar_estado on public.orden;
+create trigger trg_orden_validar_estado
+  before update of estado on public.orden
+  for each row execute function public.validar_cambio_estado();
 
 -- ───────────────────────────────────────────────────────────────────────────
 -- 7. SEGURIDAD POR FILA
@@ -587,6 +656,7 @@ revoke execute on function public.tocar_orden()                 from public, ano
 revoke execute on function public.validar_pago()                from public, anon, authenticated;
 revoke execute on function public.registrar_historial_estado()  from public, anon, authenticated;
 revoke execute on function public.validar_cambio_tecnico()      from public, anon, authenticated;
+revoke execute on function public.validar_cambio_estado()       from public, anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 alter default privileges in schema public
