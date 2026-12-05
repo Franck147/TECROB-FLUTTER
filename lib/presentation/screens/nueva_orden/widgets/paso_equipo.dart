@@ -269,6 +269,7 @@ class _BloqueEspecificaciones extends StatefulWidget {
 class _BloqueEspecificacionesState extends State<_BloqueEspecificaciones> {
   late final TextEditingController _familiaCtrl;
   late final TextEditingController _gamaCtrl;
+  late final TextEditingController _placaCtrl;
   late final TextEditingController _ramCapCtrl;
   late final TextEditingController _ramTipoCtrl;
   final List<(TextEditingController, TextEditingController)> _discosCtrls = [];
@@ -280,6 +281,7 @@ class _BloqueEspecificacionesState extends State<_BloqueEspecificaciones> {
     super.initState();
     _familiaCtrl = TextEditingController(text: _specs.familiaProcesador ?? '');
     _gamaCtrl = TextEditingController(text: _specs.gamaProcesador ?? '');
+    _placaCtrl = TextEditingController(text: _specs.placaMadre ?? '');
     _ramCapCtrl = TextEditingController(text: _specs.capacidadRam ?? '');
     _ramTipoCtrl = TextEditingController(text: _specs.tipoRam ?? '');
     _reconstruirDiscos();
@@ -290,6 +292,7 @@ class _BloqueEspecificacionesState extends State<_BloqueEspecificaciones> {
     super.didUpdateWidget(oldWidget);
     _sincronizar(_familiaCtrl, _specs.familiaProcesador);
     _sincronizar(_gamaCtrl, _specs.gamaProcesador);
+    _sincronizar(_placaCtrl, _specs.placaMadre);
     _sincronizar(_ramCapCtrl, _specs.capacidadRam);
     _sincronizar(_ramTipoCtrl, _specs.tipoRam);
 
@@ -328,6 +331,7 @@ class _BloqueEspecificacionesState extends State<_BloqueEspecificaciones> {
   void dispose() {
     _familiaCtrl.dispose();
     _gamaCtrl.dispose();
+    _placaCtrl.dispose();
     _ramCapCtrl.dispose();
     _ramTipoCtrl.dispose();
     for (final (tipoCtrl, capCtrl) in _discosCtrls) {
@@ -404,6 +408,19 @@ class _BloqueEspecificacionesState extends State<_BloqueEspecificaciones> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          CampoSugerencias(
+            fieldKey: const Key('spec-placa-madre'),
+            controller: _placaCtrl,
+            label: 'Placa madre',
+            hint: 'Marca y modelo, ej. ASUS PRIME H510M-E',
+            denso: true,
+            opciones: EspecificacionesPc.marcasPlacaMadre,
+            onChanged: (v) {
+              _specs.placaMadre = _valorOpcional(v);
+              widget.onCambio();
+            },
           ),
           const SizedBox(height: 12),
           Row(

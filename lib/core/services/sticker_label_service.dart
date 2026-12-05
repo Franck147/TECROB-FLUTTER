@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../../data/models/ajustes_ticket_model.dart';
 import '../../data/models/orden_model.dart';
 import '../constants/app_constants.dart';
 import '../utils/date_formatter.dart';
@@ -121,25 +122,33 @@ class StickerLabelService {
     return stickers;
   }
 
-  /// PDF para rollo de stickers térmicos, uno por página. El formato por
-  /// defecto es el de 50 × 30 mm.
+  /// PDF para rollo de stickers térmicos, uno por página. La
+  /// medida y el contenido salen de los ajustes del administrador
+  /// ([AjustesTicket.vigentes]) salvo que se pasen aquí.
   static Future<Uint8List> generarPdfStickers({
     required List<StickerItem> items,
-    double anchoMm = 50.0,
-    double altoMm = 30.0,
+    double? anchoMm,
+    double? altoMm,
+    bool? compacto,
   }) async {
+    final ajustes = AjustesTicket.vigentes.value;
+    final ancho = anchoMm ?? ajustes.medidaSticker.$1;
+    final alto = altoMm ?? ajustes.medidaSticker.$2;
     final pdf = pw.Document();
-    final logo = await logoImpresion();
+    final formatoPagina = formatoSticker(ancho, alto);
 
-    final formatoPagina = PdfPageFormat(
-      anchoMm * PdfPageFormat.mm,
-      altoMm * PdfPageFormat.mm,
-      marginLeft: 2 * PdfPageFormat.mm,
-      marginRight: 2 * PdfPageFormat.mm,
-      marginTop: 2 * PdfPageFormat.mm,
-      marginBottom: 2 * PdfPageFormat.mm,
-    );
-    final ladoQr = (altoMm - 7) * PdfPageFormat.mm;
+    if (compacto ?? ajustes.stickerCompacto) {
+      for (final item in items) {
+        pdf.addPage(pw.Page(
+          pageFormat: formatoPagina,
+          build: (_) => _stickerCompacto(item, ancho, alto),
+        ));
+      }
+      return pdf.save();
+    }
+
+    final logo = await logoImpresion();
+    final ladoQr = (alto - 7) * PdfPageFormat.mm;
 
     for (final item in items) {
       pdf.addPage(
@@ -182,7 +191,7 @@ class StickerLabelService {
                         pw.Text(
                           item.ordenCodigo,
                           maxLines: 1,
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 8.5,
                             fontWeight: pw.FontWeight.bold,
                           ),
@@ -196,7 +205,7 @@ class StickerLabelService {
                           ),
                           child: pw.Text(
                             item.codigo,
-                            style: pw.TextStyle(
+                            style: const pw.TextStyle(
                               fontSize: 5.5,
                               fontWeight: pw.FontWeight.bold,
                               color: PdfColors.white,
@@ -208,7 +217,7 @@ class StickerLabelService {
                           item.subtitulo,
                           maxLines: 2,
                           overflow: pw.TextOverflow.clip,
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 6.5,
                             fontWeight: pw.FontWeight.bold,
                           ),
@@ -252,10 +261,86 @@ class StickerLabelService {
     required List<StickerItem> items,
     String tituloTrabajo = 'Stickers de Orden',
   }) async {
+    final (ancho, alto) = AjustesTicket.vigentes.value.medidaSticker;
     final pdfBytes = await generarPdfStickers(items: items);
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdfBytes,
       name: tituloTrabajo,
+      format: formatoSticker(ancho, alto),
+    );
+  }
+
+  /// Página del tamaño de la etiqueta, con 2 mm de margen.
+  static PdfPageFormat formatoSticker(double anchoMm, double altoMm) => PdfPageFormat(
+        anchoMm * PdfPageFormat.mm,
+        altoMm * PdfPageFormat.mm,
+        marginLeft: 2 * PdfPageFormat.mm,
+        marginRight: 2 * PdfPageFormat.mm,
+        marginTop: 2 * PdfPageFormat.mm,
+        marginBottom: 2 * PdfPageFormat.mm,
+      );
+
+  /// Sticker compacto: sólo el QR, el número de orden y el código. El QR
+  /// ocupa el alto de la etiqueta y el texto se achica para caber al lado,
+  /// así sirve igual en una etiqueta de 50 × 30 que en una de 30 × 20 mm.
+  static pw.Widget _stickerCompacto(StickerItem item, double anchoMm, double altoMm) {
+    const mm = PdfPageFormat.mm;
+    // Alto útil: la etiqueta menos los márgenes y el borde con su relleno.
+    final ladoQr = (altoMm - 4 - 2) * mm;
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(2),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColors.black, width: 0.8),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: item.ordenCodigo,
+            width: ladoQr,
+            height: ladoQr,
+          ),
+          pw.SizedBox(width: 1.5 * mm),
+          pw.Expanded(
+            child: pw.Column(
+              mainAxisAlignment: pw.MainAxisAlignment.center,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.FittedBox(
+                  fit: pw.BoxFit.scaleDown,
+                  alignment: pw.Alignment.centerLeft,
+                  child: pw.Text(
+                    item.ordenCodigo,
+                    style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+                  ),
+                ),
+                pw.SizedBox(height: 1.5),
+                pw.FittedBox(
+                  fit: pw.BoxFit.scaleDown,
+                  alignment: pw.Alignment.centerLeft,
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 0.5),
+                    decoration: const pw.BoxDecoration(
+                      color: PdfColors.black,
+                      borderRadius: pw.BorderRadius.all(pw.Radius.circular(2)),
+                    ),
+                    child: pw.Text(
+                      item.codigo,
+                      style: const pw.TextStyle(
+                        fontSize: 6.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

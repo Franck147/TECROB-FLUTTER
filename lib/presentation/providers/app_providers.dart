@@ -4,6 +4,7 @@
 /// sólo éste.
 library;
 
+export 'ajustes_ticket_provider.dart';
 export 'auth_provider.dart';
 export 'catalogo_provider.dart';
 export 'configuracion_provider.dart';

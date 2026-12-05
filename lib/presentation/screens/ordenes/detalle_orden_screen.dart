@@ -13,6 +13,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/orden_model.dart';
+import '../../../data/models/servicio_catalogo_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/aviso_conexion.dart';
 import '../../widgets/change_status_dialog.dart';
@@ -220,8 +221,8 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     );
   }
 
-  Future<void> _editarServicios(OrdenModel orden) async {
-    final idsIniciales =
+  Future<void> _editarServicios(OrdenModel orden, {Set<int>? seleccion}) async {
+    final idsIniciales = seleccion ??
         orden.itemsServicio.map((i) => i.servicioId).whereType<int>().toSet();
     final resultado = await mostrarHoja<ResultadoSelectorServicios>(
       context,
@@ -233,24 +234,32 @@ class _DetalleOrdenScreenState extends ConsumerState<DetalleOrdenScreen> {
     if (!mounted || resultado == null) return;
 
     if (resultado.crearNuevo) {
-      showDialog<void>(
+      // Se espera a que el diálogo se cierre: si la hoja se abriera desde
+      // onSave, el pop del diálogo la cerraría a ella.
+      ServicioCatalogoModel? creado;
+      await showDialog<bool>(
         context: context,
         builder: (ctx) => CreateServiceDialog(
           tipoEquipoInicial: orden.equipo?.tipo,
           onSave: (nuevo) async {
-            final creado = await ref.read(catalogoProvider.notifier).agregarServicio(nuevo);
-            if (!mounted) return;
-            if (creado) {
-              _editarServicios(orden);
-            } else {
+            creado = await ref.read(catalogoProvider.notifier).agregarServicio(nuevo);
+            if (creado == null && mounted) {
               mostrarAviso(
                 context,
                 ref.read(catalogoProvider).errorMessage ?? 'No se pudo crear el servicio',
                 esError: true,
               );
             }
+            return creado != null;
           },
         ),
+      );
+      if (!mounted) return;
+      // Vuelve a la lista con lo que ya estaba marcado y el servicio nuevo.
+      final nuevo = creado;
+      await _editarServicios(
+        orden,
+        seleccion: {...resultado.seleccion, if (nuevo != null) nuevo.id},
       );
       return;
     }

@@ -97,6 +97,16 @@ void main() {
       );
     });
 
+    testWidgets('la placa madre se elige por marca y se completa el modelo', (tester) async {
+      await abrir(tester);
+      await elegir(tester, const Key('spec-placa-madre'), 'Gigabyte');
+      expect(datos.especificacionesParaGuardar, 'Placa madre: Gigabyte');
+
+      await tester.enterText(find.byKey(const Key('spec-placa-madre')), 'Gigabyte B450M DS3H');
+      await tester.pumpAndSettle();
+      expect(datos.especificacionesParaGuardar, 'Placa madre: Gigabyte B450M DS3H');
+    });
+
     testWidgets('en una impresora no aparecen', (tester) async {
       await abrir(tester);
       await tester.tap(find.text('Impresora'));
@@ -133,6 +143,23 @@ void main() {
       'Almacenamiento 1: SSD M.2 512 GB\n'
       'Almacenamiento 2: HDD 1 TB',
     );
+  });
+
+  test('la placa madre va después del procesador y se borra al limpiar', () {
+    final specs = EspecificacionesPc()
+      ..familiaProcesador = 'Intel'
+      ..gamaProcesador = 'Core i5'
+      ..placaMadre = '  ASUS PRIME H510M-E '
+      ..capacidadRam = '8 GB';
+    expect(
+      specs.textoParaGuardar,
+      'Procesador: Intel Core i5\n'
+      'Placa madre: ASUS PRIME H510M-E\n'
+      'RAM: 8 GB',
+    );
+    specs.limpiar();
+    expect(specs.placaMadre, isNull);
+    expect(specs.textoParaGuardar, isNull);
   });
 
   test('Ryzen y serie A se guardan como AMD', () {

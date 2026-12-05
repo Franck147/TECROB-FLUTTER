@@ -25,6 +25,7 @@ abstract final class CopiaLocal {
   static const servicios = 'servicios';
   static const tecnicos = 'tecnicos';
   static const perfil = 'perfil';
+  static const ajustesTicket = 'ajustes_ticket';
 }
 
 /// Permite seguir trabajando sin internet.

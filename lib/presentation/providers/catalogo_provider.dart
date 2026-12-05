@@ -102,20 +102,22 @@ class CatalogoNotifier extends StateNotifier<CatalogoState> {
     state = state.copyWith(serviciosFiltrados: lista);
   }
 
-  Future<bool> agregarServicio(Map<String, dynamic> datos) async {
+  /// Crea el servicio y recarga el catálogo. Devuelve el servicio creado, o
+  /// null si no se pudo (el motivo queda en errorMessage).
+  Future<ServicioCatalogoModel?> agregarServicio(Map<String, dynamic> datos) async {
     state = state.copyWith(isLoading: true);
     try {
       datos['activo'] = true;
-      await _servicioRepo.crearServicio(datos);
+      final creado = await _servicioRepo.crearServicio(datos);
       await cargarServicios();
       state = state.copyWith(successMessage: 'Servicio agregado exitosamente');
-      return true;
+      return creado;
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Error al agregar servicio: ${mensajeDeError(e, accion: 'editar el catálogo')}',
       );
-      return false;
+      return null;
     }
   }
 

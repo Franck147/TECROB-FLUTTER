@@ -187,8 +187,9 @@ class _SelectorServiciosSheetState extends ConsumerState<SelectorServiciosSheet>
                           ),
                         ),
                         Text(
-                          (servicio.tipoEquipo ?? '').isNotEmpty
-                              ? '${servicio.categoriaFormateada} · ${StatusHelper.obtenerTipoEquipoTexto(servicio.tipoEquipo)}'
+                          servicio.tiposEquipo.isNotEmpty
+                              ? '${servicio.categoriaFormateada} · '
+                                  '${servicio.tiposEquipo.map(StatusHelper.obtenerTipoEquipoTexto).join(', ')}'
                               : servicio.categoriaFormateada,
                           style: TextStyle(
                             fontSize: 12,
@@ -272,7 +273,8 @@ class _SelectorServiciosSheetState extends ConsumerState<SelectorServiciosSheet>
                           icono: Icons.add_rounded,
                           tipo: TipoBoton.contorno,
                           onPressed: () => Navigator.of(context).pop(
-                            const ResultadoSelectorServicios(crearNuevo: true),
+                            // Lo ya marcado viaja con el pedido para no perderlo.
+                            ResultadoSelectorServicios(seleccion: {..._seleccion}, crearNuevo: true),
                           ),
                         ),
                       ),

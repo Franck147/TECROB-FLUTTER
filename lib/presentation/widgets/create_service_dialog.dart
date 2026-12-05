@@ -9,7 +9,10 @@ import 'custom_text_field.dart';
 class CreateServiceDialog extends StatefulWidget {
   final ServicioCatalogoModel? servicioExistente;
   final String? tipoEquipoInicial;
-  final FutureOr<dynamic> Function(Map<String, dynamic> datos) onSave;
+
+  /// Guarda el servicio. Devuelve true si se guardó: recién ahí se cierra el
+  /// diálogo. Con false queda abierto para no perder lo escrito.
+  final FutureOr<bool> Function(Map<String, dynamic> datos) onSave;
 
   const CreateServiceDialog({
     super.key,
@@ -28,18 +31,12 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
   final _precioController = TextEditingController();
   final _descController = TextEditingController();
   String _categoriaSeleccionada = 'mantenimiento';
-  String? _tipoEquipoSeleccionado;
+
+  /// Tipos marcados. Ninguno = el servicio vale para todos los equipos.
+  final Set<String> _tiposEquipo = {};
   bool _guardando = false;
 
-  static const List<String> _tiposEquipo = [
-    'laptop',
-    'computadora',
-    'impresora',
-    'fotocopiadora',
-    'tablet',
-    'celular',
-    'parlante',
-  ];
+  static const List<String> _tiposDisponibles = ServicioCatalogoModel.tiposEquipoDisponibles;
 
   final List<Map<String, String>> _categorias = [
     {'id': 'mantenimiento', 'label': 'Mantenimiento'},
@@ -53,10 +50,10 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
   @override
   void initState() {
     super.initState();
-    final inicial = widget.servicioExistente?.tipoEquipo ?? widget.tipoEquipoInicial;
-    if (inicial != null && _tiposEquipo.contains(inicial.toLowerCase())) {
-      _tipoEquipoSeleccionado = inicial.toLowerCase();
-    }
+    final iniciales = widget.servicioExistente != null
+        ? widget.servicioExistente!.tiposEquipo
+        : ServicioCatalogoModel.separarTipos(widget.tipoEquipoInicial);
+    _tiposEquipo.addAll(iniciales.where(_tiposDisponibles.contains));
     if (widget.servicioExistente != null) {
       final s = widget.servicioExistente!;
       _nombreController.text = s.nombre;
@@ -84,15 +81,86 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
       'nombre': nombre,
       'precio_base': precio,
       'categoria': _categoriaSeleccionada,
-      'tipo_equipo': _tipoEquipoSeleccionado,
+      'tipo_equipo': ServicioCatalogoModel.unirTipos(_tiposEquipo),
       'descripcion': desc,
     };
 
     setState(() => _guardando = true);
-    await widget.onSave(datos);
-    if (!mounted) return;
-    setState(() => _guardando = false);
-    Navigator.of(context).pop();
+    var guardado = false;
+    try {
+      guardado = await widget.onSave(datos);
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+    if (guardado && mounted) Navigator.of(context).pop(true);
+  }
+
+  Widget _tiposDeEquipo(BuildContext context) {
+    final gris = AppColors.textoSecundarioOf(context);
+    final todos = _tiposEquipo.isEmpty;
+    return Container(
+      key: const Key('tipos-equipo-servicio'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: AppColors.fondoCampoOf(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.fondoBordeOf(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.devices_other_rounded, size: 20, color: gris),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Aplica a los equipos',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: gris),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            todos
+                ? 'Sin marcar: se ofrece para todos los equipos'
+                : 'Sólo se ofrece en los equipos marcados',
+            style: TextStyle(fontSize: 12, color: AppColors.textoMutedOf(context)),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilterChip(
+                key: const Key('tipo-equipo-todos'),
+                label: const Text('Todos'),
+                selected: todos,
+                showCheckmark: true,
+                onSelected: (_) => setState(_tiposEquipo.clear),
+              ),
+              for (final tipo in _tiposDisponibles)
+                FilterChip(
+                  key: Key('tipo-equipo-$tipo'),
+                  label: Text(StatusHelper.obtenerTipoEquipoTexto(tipo)),
+                  selected: _tiposEquipo.contains(tipo),
+                  showCheckmark: true,
+                  onSelected: (marcado) => setState(() {
+                    if (marcado) {
+                      _tiposEquipo.add(tipo);
+                    } else {
+                      _tiposEquipo.remove(tipo);
+                    }
+                    // Marcar todos es lo mismo que "Todos".
+                    if (_tiposEquipo.length == _tiposDisponibles.length) _tiposEquipo.clear();
+                  }),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -108,105 +176,84 @@ class _CreateServiceDialogState extends State<CreateServiceDialog> {
           color: AppColors.textoPrincipalOf(context),
         ),
       ),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CustomTextField(
-                controller: _nombreController,
-                label: 'Nombre del servicio *',
-                hint: 'Ej. Formateo y Mantenimiento',
-                textCapitalization: TextCapitalization.sentences,
-                prefixIcon: Icons.handyman_outlined,
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Ingresa el nombre del servicio';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                controller: _precioController,
-                label: 'Precio base (S/) *',
-                hint: '0.00',
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                prefixIcon: Icons.attach_money_rounded,
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Ingresa el precio';
-                  }
-                  final n = double.tryParse(val.trim().replaceAll(',', '.'));
-                  if (n == null || n < 0) {
-                    return 'Precio inválido';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _categoriaSeleccionada,
-                dropdownColor: AppColors.fondoTarjetaOf(context),
-                decoration: const InputDecoration(
-                  labelText: 'Categoría *',
-                  prefixIcon: Icon(Icons.category_outlined, size: 20),
+      content: SizedBox(
+        // Ancho fijo: sin esto los chips de equipo estirarían el diálogo.
+        width: 420,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomTextField(
+                  controller: _nombreController,
+                  label: 'Nombre del servicio *',
+                  hint: 'Ej. Formateo y Mantenimiento',
+                  textCapitalization: TextCapitalization.sentences,
+                  prefixIcon: Icons.handyman_outlined,
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return 'Ingresa el nombre del servicio';
+                    }
+                    return null;
+                  },
                 ),
-                items: _categorias.map((c) {
-                  return DropdownMenuItem<String>(
-                    value: c['id'],
-                    child: Text(
-                      c['label']!,
-                      style: TextStyle(color: AppColors.textoPrincipalOf(context)),
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _categoriaSeleccionada = val;
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                initialValue: _tipoEquipoSeleccionado,
-                dropdownColor: AppColors.fondoTarjetaOf(context),
-                decoration: const InputDecoration(
-                  labelText: 'Aplica al equipo',
-                  prefixIcon: Icon(Icons.devices_other_rounded, size: 20),
+                const SizedBox(height: 12),
+                CustomTextField(
+                  controller: _precioController,
+                  label: 'Precio base (S/) *',
+                  hint: '0.00',
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  prefixIcon: Icons.attach_money_rounded,
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return 'Ingresa el precio';
+                    }
+                    final n = double.tryParse(val.trim().replaceAll(',', '.'));
+                    if (n == null || n < 0) {
+                      return 'Precio inválido';
+                    }
+                    return null;
+                  },
                 ),
-                items: [
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      'Todos los equipos',
-                      style: TextStyle(color: AppColors.textoPrincipalOf(context)),
-                    ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _categoriaSeleccionada,
+                  dropdownColor: AppColors.fondoTarjetaOf(context),
+                  decoration: const InputDecoration(
+                    labelText: 'Categoría *',
+                    prefixIcon: Icon(Icons.category_outlined, size: 20),
                   ),
-                  for (final tipo in _tiposEquipo)
-                    DropdownMenuItem<String?>(
-                      value: tipo,
+                  items: _categorias.map((c) {
+                    return DropdownMenuItem<String>(
+                      value: c['id'],
                       child: Text(
-                        StatusHelper.obtenerTipoEquipoTexto(tipo),
+                        c['label']!,
                         style: TextStyle(color: AppColors.textoPrincipalOf(context)),
                       ),
-                    ),
-                ],
-                onChanged: (val) => setState(() => _tipoEquipoSeleccionado = val),
-              ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                controller: _descController,
-                label: 'Descripción (opcional)',
-                hint: 'Detalles del servicio...',
-                prefixIcon: Icons.description_outlined,
-                maxLines: 2,
-              ),
-            ],
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        _categoriaSeleccionada = val;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                _tiposDeEquipo(context),
+                const SizedBox(height: 12),
+                CustomTextField(
+                  controller: _descController,
+                  label: 'Descripción (opcional)',
+                  hint: 'Detalles del servicio...',
+                  prefixIcon: Icons.description_outlined,
+                  maxLines: 2,
+                ),
+              ],
+            ),
           ),
         ),
       ),

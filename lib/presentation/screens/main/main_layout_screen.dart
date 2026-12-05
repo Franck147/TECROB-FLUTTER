@@ -56,6 +56,8 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
       if (!mounted) return;
       if (ref.read(authProvider).tecnico != null) {
         ref.read(catalogoProvider.notifier).cargarServicios();
+        // Encabezado, términos y stickers con los que se imprime.
+        ref.read(ajustesTicketProvider.notifier).cargar();
       }
     });
   }
@@ -159,8 +161,8 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
       context: context,
       builder: (ctx) => CreateServiceDialog(
         onSave: (datos) async {
-          final ok = await ref.read(catalogoProvider.notifier).agregarServicio(datos);
-          if (!mounted) return;
+          final ok = await ref.read(catalogoProvider.notifier).agregarServicio(datos) != null;
+          if (!mounted) return ok;
           mostrarAviso(
             context,
             ok
@@ -169,6 +171,7 @@ class _MainLayoutScreenState extends ConsumerState<MainLayoutScreen>
             esExito: ok,
             esError: !ok,
           );
+          return ok;
         },
       ),
     );

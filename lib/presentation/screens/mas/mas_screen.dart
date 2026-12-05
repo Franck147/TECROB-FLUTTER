@@ -168,7 +168,7 @@ class MasScreen extends ConsumerWidget {
                   icono: esAdmin ? Icons.manage_accounts_outlined : Icons.print_outlined,
                   titulo: 'Ajustes del taller',
                   subtitulo: esAdmin
-                      ? 'Técnicos, impresora y stickers'
+                      ? 'Técnicos, ticket, impresora y stickers'
                       : 'Impresora y stickers de prueba',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const ConfiguracionScreen()),

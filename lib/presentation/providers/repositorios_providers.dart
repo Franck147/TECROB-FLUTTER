@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/offline/servicio_offline.dart';
 import '../../core/services/dni_service.dart';
+import '../../data/repositories/ajustes_repository.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/cliente_repository.dart';
 import '../../data/repositories/orden_repository.dart';
@@ -53,6 +54,11 @@ final servicioRepositoryProvider = Provider<ServicioRepository>((ref) {
 final tecnicoRepositoryProvider = Provider<TecnicoRepository>((ref) {
   final supabase = ref.watch(supabaseClientProvider);
   return TecnicoRepository(supabase, ref.watch(servicioOfflineProvider.notifier));
+});
+
+final ajustesRepositoryProvider = Provider<AjustesRepository>((ref) {
+  final supabase = ref.watch(supabaseClientProvider);
+  return AjustesRepository(supabase, ref.watch(servicioOfflineProvider.notifier));
 });
 
 final ordenRepositoryProvider = Provider<OrdenRepository>((ref) {

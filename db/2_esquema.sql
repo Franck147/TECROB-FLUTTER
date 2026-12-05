@@ -516,6 +516,40 @@ create policy tecnico_escritura_admin on public.tecnico
   using (public.es_administrador())
   with check (public.es_administrador());
 
+-- Ajustes del taller (ticket y stickers) editables por el administrador.
+-- Detalle en db/12_ajustes_ticket.sql.
+create table if not exists public.ajustes_taller (
+  clave       text primary key,
+  valor       jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now()
+);
+
+create or replace function public.ajustes_taller_tocar()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists trg_ajustes_taller_tocar on public.ajustes_taller;
+create trigger trg_ajustes_taller_tocar
+  before insert or update on public.ajustes_taller
+  for each row execute function public.ajustes_taller_tocar();
+
+alter table public.ajustes_taller enable row level security;
+
+drop policy if exists ajustes_taller_lectura on public.ajustes_taller;
+drop policy if exists ajustes_taller_escritura_admin on public.ajustes_taller;
+
+create policy ajustes_taller_lectura on public.ajustes_taller
+  for select to authenticated
+  using (public.es_tecnico_activo());
+
+create policy ajustes_taller_escritura_admin on public.ajustes_taller
+  for all to authenticated
+  using (public.es_administrador())
+  with check (public.es_administrador());
+
 -- ───────────────────────────────────────────────────────────────────────────
 -- 8. CREAR UNA ORDEN COMPLETA
 --
@@ -657,6 +691,7 @@ revoke execute on function public.validar_pago()                from public, ano
 revoke execute on function public.registrar_historial_estado()  from public, anon, authenticated;
 revoke execute on function public.validar_cambio_tecnico()      from public, anon, authenticated;
 revoke execute on function public.validar_cambio_estado()       from public, anon, authenticated;
+revoke execute on function public.ajustes_taller_tocar()        from public, anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 alter default privileges in schema public

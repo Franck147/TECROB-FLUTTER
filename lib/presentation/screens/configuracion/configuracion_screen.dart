@@ -5,12 +5,12 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/services/pdf_invoice_service.dart';
 import '../../../core/services/sticker_label_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../data/models/cliente_model.dart';
-import '../../../data/models/equipo_model.dart';
 import '../../../data/models/orden_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/create_tecnico_dialog.dart';
 import '../../widgets/ui_kit.dart';
+import '../../widgets/vista_ticket.dart';
+import 'ajustes_ticket_screen.dart';
 
 /// Ajustes del taller: impresión de prueba y, para el administrador, el
 /// equipo de técnicos. La cuenta y la apariencia viven en la pestaña "Más".
@@ -38,22 +38,7 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
   }
 
   /// Orden ficticia para las pruebas de impresión.
-  OrdenModel get _ordenDePrueba => OrdenModel(
-        id: 0,
-        numeroOrden: 'ORD-PRUEBA',
-        estado: 'pendiente',
-        createdAt: DateTime.now().toIso8601String(),
-        cliente: ClienteModel(id: 0, nombre: 'Cliente', apellido: 'de Prueba', telefono: '999888777'),
-        equipo: EquipoModel(
-          id: 0,
-          tipo: 'laptop',
-          marca: 'Dell',
-          modelo: 'Inspiron 15',
-          numeroSerie: 'TEST-001',
-          desperfecto: 'Impresión de prueba del ticket de 80 mm.',
-          accesorios: 'Cargador, Funda',
-        ),
-      );
+  OrdenModel get _ordenDePrueba => ordenDeMuestra();
 
   Future<void> _probarSticker() async {
     try {
@@ -187,7 +172,7 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
                               ),
                             ),
                             Text(
-                              'Stickers de 50 × 30 mm y ticket de 80 mm con QR',
+                              'Ticket de 80 mm y stickers con QR',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: AppColors.textoSecundarioOf(context),
@@ -240,6 +225,49 @@ class _ConfiguracionScreenState extends ConsumerState<ConfiguracionScreen> {
             ),
           ),
           if (esAdmin) ...[
+            const SizedBox(height: 12),
+            TarjetaApp(
+              key: const Key('abrir-ajustes-ticket'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AjustesTicketScreen()),
+              ),
+              child: Row(
+                children: [
+                  IconoCuadro(
+                    icono: Icons.tune_rounded,
+                    color: AppColors.primarioOf(context),
+                    fondo: AppColors.primarioContenedorOf(context),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Ticket y stickers',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textoPrincipalOf(context),
+                          ),
+                        ),
+                        Text(
+                          'Encabezado, términos y tamaño de stickers, con vista previa',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textoSecundarioOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textoSecundarioOf(context),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 24),
             EncabezadoSeccion(
               titulo: 'Técnicos',

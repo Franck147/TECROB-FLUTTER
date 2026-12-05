@@ -27,6 +27,40 @@ class ServicioCatalogoModel {
 
   String get precioFormateado => CurrencyFormatter.format(precioBase);
 
+  /// Tipos de equipo a los que se puede asignar un servicio.
+  static const List<String> tiposEquipoDisponibles = [
+    'laptop',
+    'computadora',
+    'impresora',
+    'fotocopiadora',
+    'tablet',
+    'celular',
+    'parlante',
+  ];
+
+  /// Los tipos de equipo del servicio. Se guardan en una sola columna
+  /// separados por coma ("laptop,computadora"). Vacío = todos los equipos.
+  List<String> get tiposEquipo => separarTipos(tipoEquipo);
+
+  static List<String> separarTipos(String? texto) {
+    final t = texto?.trim().toLowerCase() ?? '';
+    if (t.isEmpty || t == 'todos') return const [];
+    return [
+      for (final parte in t.split(','))
+        if (parte.trim().isNotEmpty) parte.trim(),
+    ];
+  }
+
+  /// El valor para la columna: null si no se marcó ninguno o se marcaron todos.
+  static String? unirTipos(Iterable<String> tipos) {
+    final elegidos = [
+      for (final t in tiposEquipoDisponibles)
+        if (tipos.contains(t)) t,
+    ];
+    if (elegidos.isEmpty || elegidos.length == tiposEquipoDisponibles.length) return null;
+    return elegidos.join(',');
+  }
+
   String get categoriaFormateada {
     switch (categoria.toLowerCase()) {
       case 'mantenimiento':

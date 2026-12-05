@@ -8,6 +8,7 @@ import '../../../core/services/whatsapp_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/orden_model.dart';
+import '../../../data/models/servicio_catalogo_model.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/create_service_dialog.dart';
 import '../../widgets/imprimir_stickers_dialog.dart';
@@ -249,38 +250,44 @@ class _NuevaOrdenScreenState extends ConsumerState<NuevaOrdenScreen> {
     );
     if (!mounted || resultado == null) return;
 
-    if (resultado.crearNuevo) {
-      _crearServicioEnCaliente();
-      return;
-    }
-
     final servicios = ref.read(catalogoProvider).todosLosServicios;
     setState(() {
       _datos.servicios
         ..clear()
         ..addAll(servicios.where((s) => resultado.seleccion.contains(s.id)));
     });
+
+    if (resultado.crearNuevo) await _crearServicioEnCaliente();
   }
 
-  void _crearServicioEnCaliente() {
-    showDialog<void>(
+  /// Crea un servicio en el catálogo y lo deja marcado en esta orden.
+  ///
+  /// Se espera a que el diálogo se cierre antes de tocar la orden: si se
+  /// abriera otra hoja desde onSave, el pop del diálogo la cerraría a ella.
+  Future<void> _crearServicioEnCaliente() async {
+    ServicioCatalogoModel? creado;
+    await showDialog<bool>(
       context: context,
       builder: (ctx) => CreateServiceDialog(
         tipoEquipoInicial: _datos.tipoEquipo,
         onSave: (nuevo) async {
-          final creado = await ref.read(catalogoProvider.notifier).agregarServicio(nuevo);
-          if (!mounted) return;
-          if (creado) {
-            _abrirSelectorServicios();
-          } else {
+          creado = await ref.read(catalogoProvider.notifier).agregarServicio(nuevo);
+          if (creado == null && mounted) {
             _avisar(
               ref.read(catalogoProvider).errorMessage ?? 'No se pudo crear el servicio',
               esError: true,
             );
           }
+          return creado != null;
         },
       ),
     );
+    final servicio = creado;
+    if (!mounted || servicio == null) return;
+    setState(() {
+      if (!_datos.servicios.any((s) => s.id == servicio.id)) _datos.servicios.add(servicio);
+    });
+    _avisar('"${servicio.nombre}" se agregó al catálogo y a esta orden');
   }
 
   // ── Registro de la orden ──

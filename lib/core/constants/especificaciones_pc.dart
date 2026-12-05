@@ -1,5 +1,5 @@
-/// Especificaciones de una PC o laptop: procesador, memoria RAM y hasta dos
-/// unidades de almacenamiento.
+/// Especificaciones de una PC o laptop: procesador, placa madre, memoria RAM
+/// y hasta dos unidades de almacenamiento.
 ///
 /// Se guardan en equipo.especificaciones como texto, una línea por dato
 /// ("Procesador: Intel Core i5"), para que el ticket y el detalle las
@@ -45,6 +45,23 @@ class EspecificacionesPc {
     return null;
   }
 
+  /// Marcas de placa madre más comunes; el modelo se escribe a mano.
+  static const List<String> marcasPlacaMadre = [
+    'ASUS',
+    'Gigabyte',
+    'MSI',
+    'ASRock',
+    'Biostar',
+    'Intel',
+    'HP',
+    'Dell',
+    'Lenovo',
+    'Acer',
+    'Toshiba',
+    'Foxconn',
+    'ECS',
+  ];
+
   static const List<String> tiposRam = ['DDR3', 'DDR4', 'DDR5'];
 
   static const List<String> capacidadesRam = [
@@ -82,6 +99,9 @@ class EspecificacionesPc {
 
   String? familiaProcesador;
   String? gamaProcesador;
+
+  /// Marca y modelo de la placa madre, ej. "ASUS PRIME H510M-E".
+  String? placaMadre;
   String? capacidadRam;
   String? tipoRam;
   final List<UnidadAlmacenamiento> almacenamientos = [UnidadAlmacenamiento()];
@@ -132,6 +152,7 @@ class EspecificacionesPc {
     final usadas = almacenamientos.where((a) => a.texto != null).toList();
     return [
       if (procesador != null) ('Procesador', procesador!),
+      if (placaMadre?.trim().isNotEmpty ?? false) ('Placa madre', placaMadre!.trim()),
       if (ram != null) ('RAM', ram!),
       for (var i = 0; i < usadas.length; i++)
         (usadas.length > 1 ? 'Almacenamiento ${i + 1}' : 'Almacenamiento', usadas[i].texto!),
@@ -148,6 +169,7 @@ class EspecificacionesPc {
   void limpiar() {
     familiaProcesador = null;
     gamaProcesador = null;
+    placaMadre = null;
     capacidadRam = null;
     tipoRam = null;
     almacenamientos

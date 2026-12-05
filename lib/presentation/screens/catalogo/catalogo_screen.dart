@@ -59,8 +59,8 @@ class _CatalogoScreenState extends ConsumerState<CatalogoScreen> {
           final notifier = ref.read(catalogoProvider.notifier);
           final ok = servicio != null
               ? await notifier.actualizarServicio(servicio.id, datos)
-              : await notifier.agregarServicio(datos);
-          if (!mounted) return;
+              : await notifier.agregarServicio(datos) != null;
+          if (!mounted) return ok;
           mostrarAviso(
             context,
             ok
@@ -69,6 +69,7 @@ class _CatalogoScreenState extends ConsumerState<CatalogoScreen> {
             esExito: ok,
             esError: !ok,
           );
+          return ok;
         },
       ),
     );
